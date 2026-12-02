@@ -268,7 +268,7 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
   const [showAddEditModal, setShowAddEditModal] = useState(false);
   const [editingCarpenter, setEditingCarpenter] = useState(null);
   const [carpenterForm, setCarpenterForm] = useState({
-    name: '', phone: '', rank: 'Expert', maxActiveJobs: 3, qualityScore: 100, pincodes: ''
+    name: '', phone: '', rank: 'Expert', maxActiveJobs: 3, qualityScore: 100, pincodes: '', lat: '', lng: ''
   });
 
   const toggleSchedule = (carpId) => {
@@ -429,7 +429,7 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
   // ── Add/Edit Modal ───────────────────────────────────────────────────────────
   const handleOpenAddModal = () => {
     setEditingCarpenter(null);
-    setCarpenterForm({ name: '', phone: '', rank: 'Expert', maxActiveJobs: 3, qualityScore: 100, pincodes: '' });
+    setCarpenterForm({ name: '', phone: '', rank: 'Expert', maxActiveJobs: 3, qualityScore: 100, pincodes: '', lat: '', lng: '' });
     setShowAddEditModal(true);
   };
 
@@ -441,7 +441,9 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
       rank: carp.rank || 'Expert',
       maxActiveJobs: carp.maxActiveJobs ?? carp.max_active_jobs ?? 3,
       qualityScore: carp.qualityScore ?? carp.quality_score ?? 100,
-      pincodes: ''
+      pincodes: '',
+      lat: carp.lat ?? '',
+      lng: carp.lng ?? ''
     });
     setShowAddEditModal(true);
   };
@@ -459,7 +461,9 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
-    const { name, phone, rank, maxActiveJobs, qualityScore, pincodes } = carpenterForm;
+    const { name, phone, rank, maxActiveJobs, qualityScore, pincodes, lat, lng } = carpenterForm;
+    const parsedLat = lat !== '' && lat !== null && !Number.isNaN(Number(lat)) ? Number(lat) : null;
+    const parsedLng = lng !== '' && lng !== null && !Number.isNaN(Number(lng)) ? Number(lng) : null;
     if (!name.trim() || !phone.trim()) {
       alert('Please fill out all required fields.');
       return;
@@ -479,11 +483,11 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
     const generatedEmail = `${cleanPhone || Date.now()}@timberflow.in`;
 
     if (editingCarpenter) {
-      updateCarpenter(editingCarpenter.id, { name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore) });
+      updateCarpenter(editingCarpenter.id, { name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore), lat: parsedLat, lng: parsedLng });
       if (pincodes.trim()) addCarpenterPincodes(editingCarpenter.id, pincodes.split(/[\n,;|]+/).map(p => p.trim()).filter(Boolean));
       addNotification(`Technician ${name} updated.`, '', 'Admin');
     } else {
-      addCarpenter({ name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore), pincodes: pincodes.split(/[,;\n|]+/).map(p => p.trim()).filter(p => p && /^[a-zA-Z0-9-]+$/.test(p)) });
+      addCarpenter({ name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore), lat: parsedLat, lng: parsedLng, pincodes: pincodes.split(/[,;\n|]+/).map(p => p.trim()).filter(p => p && /^[a-zA-Z0-9-]+$/.test(p)) });
       addNotification(`New technician ${name} created.`, '', 'Admin');
     }
 
@@ -778,6 +782,31 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
                   style={{ width: '100%', background: 'var(--admin-bg-input)', border: '1px solid var(--admin-border-color)', color: 'var(--admin-text-primary)', borderRadius: '6px', padding: '10px', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }}
                 />
                 <span style={{ fontSize: '10px', color: 'var(--admin-text-secondary)', marginTop: '4px', display: 'block' }}>1 – 100 concurrent jobs allowed</span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '10px' }}>
+                <div className="form-group">
+                  <label style={{ fontSize: '11px', fontWeight: '600', color: 'var(--admin-text-secondary)', textTransform: 'uppercase', marginBottom: '4px', display: 'block' }}>Base Latitude (Optional)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={carpenterForm.lat}
+                    placeholder="e.g. 19.0760"
+                    onChange={e => setCarpenterForm({ ...carpenterForm, lat: e.target.value })}
+                    style={{ width: '100%', background: 'var(--admin-bg-input)', border: '1px solid var(--admin-border-color)', color: 'var(--admin-text-primary)', borderRadius: '6px', padding: '10px', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
+                <div className="form-group">
+                  <label style={{ fontSize: '11px', fontWeight: '600', color: 'var(--admin-text-secondary)', textTransform: 'uppercase', marginBottom: '4px', display: 'block' }}>Base Longitude (Optional)</label>
+                  <input
+                    type="number"
+                    step="any"
+                    value={carpenterForm.lng}
+                    placeholder="e.g. 72.8777"
+                    onChange={e => setCarpenterForm({ ...carpenterForm, lng: e.target.value })}
+                    style={{ width: '100%', background: 'var(--admin-bg-input)', border: '1px solid var(--admin-border-color)', color: 'var(--admin-text-primary)', borderRadius: '6px', padding: '10px', fontSize: '13px', outline: 'none', boxSizing: 'border-box' }}
+                  />
+                </div>
               </div>
 
               {!editingCarpenter && (

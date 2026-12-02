@@ -98,6 +98,8 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   // Form states
   const [damagePartName, setDamagePartName] = useState('');
   const [damageNotes, setDamageNotes] = useState('');
+  const [collectionMode, setCollectionMode] = useState('UPI');
+  const [upiTransactionRef, setUpiTransactionRef] = useState('');
   const [damagePhotos, setDamagePhotos] = useState([]);
   const [compressingDamage, setCompressingDamage] = useState(false);
   const [showDamageForm, setShowDamageForm] = useState(false);
@@ -823,7 +825,12 @@ Your review helps us serve you better. Thank you!`;
       technicianId: actorId,
       entryType: paymentStatusUpdate === 'Collected on-site' ? 'CashCollectedOffset' : 'Payout',
       amount: paymentStatusUpdate === 'Collected on-site' ? -Number(job.payout || 0) : Number(job.payout || 0),
-      reason: paymentStatusUpdate === 'Collected on-site' ? 'On-site customer collection offset' : 'Job completion payout',
+      reason: paymentStatusUpdate === 'Collected on-site'
+        ? `On-site ${collectionMode} collection offset`
+        : 'Job completion payout',
+      settlementReference: paymentStatusUpdate === 'Collected on-site'
+        ? (upiTransactionRef.trim() || collectionMode)
+        : '',
     });
     
     // Stop GPS tracking when job completes
@@ -1305,6 +1312,10 @@ Your review helps us serve you better. Thank you!`;
             <CarpenterJobDetail
               job={job}
               directJobId={directJobId}
+              collectionMode={collectionMode}
+              setCollectionMode={setCollectionMode}
+              upiTransactionRef={upiTransactionRef}
+              setUpiTransactionRef={setUpiTransactionRef}
               setEnteredOtp={setEnteredOtp}
               setOtpError={setOtpError}
               getMaskedValue={getMaskedValue}

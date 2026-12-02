@@ -66,6 +66,9 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
   const [pincode, setPincode] = useState(order.pincode || '');
   const [city, setCity] = useState(order.city || '');
   const [state, setState] = useState(order.state || '');
+  const [slotWindow, setSlotWindow] = useState(order.slotWindow || order.slot_window || '');
+  const [lat, setLat] = useState(order.lat ?? '');
+  const [lng, setLng] = useState(order.lng ?? '');
   const [evidenceOverride, setEvidenceOverride] = useState(null);
 
   const userRole = getUserRole();
@@ -443,7 +446,11 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
       customerAddress: customerAddress.trim(),
       pincode: pincode.trim(),
       city: city.trim(),
-      state: state.trim()
+      state: state.trim(),
+      slotWindow: slotWindow.trim(),
+      slot_window: slotWindow.trim(),
+      lat: lat !== '' && lat !== null && !Number.isNaN(Number(lat)) ? Number(lat) : null,
+      lng: lng !== '' && lng !== null && !Number.isNaN(Number(lng)) ? Number(lng) : null
     };
 
     // If status is On Hold - Parts Requested, add those details
@@ -975,9 +982,47 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                       >
                         <option value="Unassigned">Unassigned</option>
                         <option value="Assigned">Assigned</option>
+                        <option value="Replacement Hold">Replacement Hold</option>
                         <option value="On Hold - Parts Requested">On Hold - Parts Requested</option>
                         <option value="Completed">Completed</option>
                       </select>
+                    </div>
+
+                    <div className="form-group">
+                      <label>Preferred Time Slot</label>
+                      <select
+                        value={slotWindow}
+                        onChange={(e) => setSlotWindow(e.target.value)}
+                      >
+                        <option value="">Any Slot</option>
+                        <option value="09:00-12:00">09:00 – 12:00 (Morning)</option>
+                        <option value="12:00-15:00">12:00 – 15:00 (Afternoon)</option>
+                        <option value="15:00-18:00">15:00 – 18:00 (Evening)</option>
+                        <option value="18:00-21:00">18:00 – 21:00 (Late)</option>
+                      </select>
+                    </div>
+
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                      <div className="form-group">
+                        <label>Order Lat (Optional)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={lat}
+                          placeholder="e.g. 19.0760"
+                          onChange={(e) => setLat(e.target.value)}
+                        />
+                      </div>
+                      <div className="form-group">
+                        <label>Order Lng (Optional)</label>
+                        <input
+                          type="number"
+                          step="any"
+                          value={lng}
+                          placeholder="e.g. 72.8777"
+                          onChange={(e) => setLng(e.target.value)}
+                        />
+                      </div>
                     </div>
 
                     {/* Conditional parts fields if On Hold */}

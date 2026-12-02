@@ -22,7 +22,8 @@ export default function CarpenterJobDetail({
   isReadyToComplete, handleSendOtp, enteredOtp, handleVerifyOtp, 
   otpError, resendCooldown, handleSendPreClosureFeedback, handleSignatureSave, 
   handleSendFeedbackWhatsApp, newCommentText, setNewCommentText, 
-  handleSendComment, commentsEndRef
+  handleSendComment, commentsEndRef,
+  collectionMode = 'UPI', setCollectionMode, upiTransactionRef = '', setUpiTransactionRef
 }) {
   const checklist = Array.isArray(job.checklist) ? job.checklist : [];
   const isChecklistVisible = job.status !== 'Completed' && checklist.length > 0;
@@ -799,6 +800,25 @@ export default function CarpenterJobDetail({
               >
                 Open UPI Payment App (₹{job.payoutAmount})
               </a>
+              <div style={{ display: 'flex', gap: '8px', width: '100%' }}>
+                <select
+                  value={collectionMode}
+                  onChange={(e) => setCollectionMode && setCollectionMode(e.target.value)}
+                  style={{ padding: '6px 8px', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', fontSize: '0.72rem' }}
+                >
+                  <option value="UPI">UPI</option>
+                  <option value="Cash">Cash</option>
+                </select>
+                {collectionMode === 'UPI' && (
+                  <input
+                    type="text"
+                    value={upiTransactionRef}
+                    onChange={(e) => setUpiTransactionRef && setUpiTransactionRef(e.target.value)}
+                    placeholder="UPI UTR / Transaction Ref (optional)"
+                    style={{ flex: 1, padding: '6px 8px', borderRadius: '6px', background: 'var(--bg-input)', color: 'var(--text-primary)', border: '1px solid var(--border-color)', fontSize: '0.72rem' }}
+                  />
+                )}
+              </div>
             </div>
           ) : (
             <div className="wallet-payment-alert company-pay">

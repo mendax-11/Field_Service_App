@@ -1874,7 +1874,10 @@ async function syncOrderToPocketBase(orderId, order) {
       product_review_link: order.productReviewLink || order.product_review_link || '',
       seller_review_link: order.sellerReviewLink || order.seller_review_link || '',
       assembly_status: order.jobStatus || order.assembly_status || 'Unassigned',
-      version: Math.max(Number(record?.version || 0), Number(order.version || 0)) + 1
+      version: Math.max(Number(record?.version || 0), Number(order.version || 0)) + 1,
+      slot_window: order.slotWindow || order.slot_window || '',
+      lat: order.lat !== undefined && order.lat !== null ? Number(order.lat) : null,
+      lng: order.lng !== undefined && order.lng !== null ? Number(order.lng) : null
     };
 
     if (order.assignedCarpenter) {

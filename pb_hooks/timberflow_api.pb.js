@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-/* global routerAdd, DynamicModel, $app */
+/* global routerAdd, DynamicModel, Record, $app, $os */
 
 // Server-side OTP generation/verification & PII-safe public tracking endpoint.
 routerAdd('POST', '/api/timberflow/otp/send', (e) => {
@@ -213,4 +213,40 @@ routerAdd('POST', '/api/timberflow/auto-allocate', (e) => {
   });
 
   return e.json(200, { allocatedCount, uncoveredCount });
+});
+
+routerAdd('POST', '/api/timberflow/payments/webhook', (e) => {
+  const configuredSecret = $os.getenv('TIMBERFLOW_PAYMENT_WEBHOOK_SECRET');
+  if (configuredSecret) {
+    const provided = e.request.header.get('X-Webhook-Secret');
+    if (provided !== configuredSecret) {
+      return e.json(401, { error: 'Invalid webhook secret' });
+    }
+  }
+
+  const body = new DynamicModel({ orderId: '', paymentRef: '', amount: 0, provider: '' });
+  e.bindBody(body);
+  if (!body.orderId || !body.paymentRef) {
+    return e.json(400, { error: 'orderId and paymentRef are required' });
+  }
+
+  const order = $app.findFirstRecordByFilter('orders', 'order_id = {:orderId} || id = {:orderId}', {
+    orderId: body.orderId,
+  });
+
+  order.set('payment_status', 'Paid');
+  order.set('version', Number(order.getFloat('version') || 0) + 1);
+  $app.save(order);
+
+  const ledgerCol = $app.findCollectionByNameOrId('payout_ledger');
+  const ledger = new Record(ledgerCol);
+  ledger.set('order_id', order.getString('order_id'));
+  ledger.set('technician_id', order.getString('assigned_carpenter') || '');
+  ledger.set('entry_type', 'CustomerPaymentReceived');
+  ledger.set('amount', Number(body.amount || order.getFloat('assembly_payout') || 0));
+  ledger.set('reason', `Payment verified via ${body.provider || 'UPI/Gateway'}`);
+  ledger.set('settlement_reference', body.paymentRef);
+  $app.save(ledger);
+
+  return e.json(200, { status: 'recorded', orderId: order.getString('order_id'), paymentRef: body.paymentRef });
 });
