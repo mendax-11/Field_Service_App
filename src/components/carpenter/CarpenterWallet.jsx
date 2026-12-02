@@ -150,7 +150,7 @@ export default function CarpenterWallet({ walletSummary, directJobId, handleRese
         }}>
           <div style={{ textAlign: 'left' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.65rem', textTransform: 'uppercase', color: '#94a3b8', marginBottom: '4px' }}>
-              <CheckCircle2 size={11} color="#4ade80" /> Cleared
+              <CheckCircle2 size={11} color="#4ade80" /> Company Paid
             </span>
             <strong style={{ fontSize: '1rem', fontWeight: 700, color: '#4ade80' }}>
               ₹{filteredSummary.totalPaid.toLocaleString('en-IN')}
@@ -159,7 +159,7 @@ export default function CarpenterWallet({ walletSummary, directJobId, handleRese
 
           <div style={{ textAlign: 'left', borderLeft: '1px solid rgba(255, 255, 255, 0.08)', paddingLeft: '8px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.65rem', textTransform: 'uppercase', color: '#94a3b8', marginBottom: '4px' }}>
-              <Banknote size={11} color="#60a5fa" /> Cash / UPI
+              <Banknote size={11} color="#60a5fa" /> Direct Customer
             </span>
             <strong style={{ fontSize: '1rem', fontWeight: 700, color: '#60a5fa' }}>
               ₹{filteredSummary.collectedOnSite.toLocaleString('en-IN')}
@@ -168,7 +168,7 @@ export default function CarpenterWallet({ walletSummary, directJobId, handleRese
 
           <div style={{ textAlign: 'left', borderLeft: '1px solid rgba(255, 255, 255, 0.08)', paddingLeft: '8px' }}>
             <span style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.65rem', textTransform: 'uppercase', color: '#94a3b8', marginBottom: '4px' }}>
-              <Clock size={11} color="#fbbf24" /> Pending
+              <Clock size={11} color="#fbbf24" /> Company Pending
             </span>
             <strong style={{ fontSize: '1rem', fontWeight: 700, color: '#fbbf24' }}>
               ₹{filteredSummary.totalPending.toLocaleString('en-IN')}

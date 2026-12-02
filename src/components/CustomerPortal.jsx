@@ -219,6 +219,39 @@ export default function CustomerPortal({ orderId }) {
       </header>
 
       <main className="cp-main">
+        {/* Replacement Hold Banner */}
+        {(order.jobStatus === 'Replacement Hold' || order.jobStatus === 'On Hold - Parts Requested') && (
+          <div style={{
+            backgroundColor: 'rgba(245, 158, 11, 0.14)',
+            border: '1px solid rgba(245, 158, 11, 0.35)',
+            borderRadius: '10px',
+            padding: '12px',
+            marginBottom: '16px',
+            color: '#fde68a',
+            fontSize: '0.85rem',
+          }}>
+            <strong>Waiting for Replacement Part:</strong> Our team has flagged a damaged/missing part and is dispatching a replacement before scheduling your return visit.
+          </div>
+        )}
+
+        {order.slotWindow && (
+          <div style={{
+            backgroundColor: 'rgba(16, 185, 129, 0.1)',
+            border: '1px solid rgba(16, 185, 129, 0.25)',
+            borderRadius: '10px',
+            padding: '10px 12px',
+            marginBottom: '16px',
+            color: '#a7f3d0',
+            fontSize: '0.82rem',
+            display: 'flex',
+            alignItems: 'center',
+            gap: '8px',
+          }}>
+            <Clock size={14} />
+            <span>Scheduled Visit Slot: <strong>{order.slotWindow}</strong></span>
+          </div>
+        )}
+
         {/* Mock SMS Notification Banner simulation for customer */}
         {order.otpSent && !order.otpVerified && (
           <div className="mock-notification-banner" style={{

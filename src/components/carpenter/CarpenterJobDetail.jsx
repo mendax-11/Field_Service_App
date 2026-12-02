@@ -3,6 +3,7 @@ import {
   Send, CheckSquare, Camera, IndianRupee, MessageCircle, CheckCircle, AlertCircle, FileText
 } from 'lucide-react';
 import SignatureCanvas from '../SignatureCanvas';
+import UpiQrCode from '../UpiQrCode';
 import { captureAndStampPhoto } from '../../utils/photoStamper';
 import { getDeliveryTiming } from '../../utils/deliveryTiming';
 import { buildUpiPaymentLink } from '../../domain/expenseGuardrails';
@@ -23,7 +24,8 @@ export default function CarpenterJobDetail({
   otpError, resendCooldown, handleSendPreClosureFeedback, handleSignatureSave, 
   handleSendFeedbackWhatsApp, newCommentText, setNewCommentText, 
   handleSendComment, commentsEndRef,
-  collectionMode = 'UPI', setCollectionMode, upiTransactionRef = '', setUpiTransactionRef
+  collectionMode = 'UPI', setCollectionMode, upiTransactionRef = '', setUpiTransactionRef,
+  carpenterUpiId = ''
 }) {
   const checklist = Array.isArray(job.checklist) ? job.checklist : [];
   const isChecklistVisible = job.status !== 'Completed' && checklist.length > 0;
@@ -779,22 +781,30 @@ export default function CarpenterJobDetail({
           </h4>
 
           {/* Wallet Alert based on payment type */}
-          {(job.paymentType === 'Customer' || job.paymentType === 'Customer Pay') ? (
+          {(job.paymentType === 'Customer' || job.paymentType === 'Customer Pay') ? (() => {
+            const payeeVpa = carpenterUpiId || 'timberflow@upi';
+            const upiLink = buildUpiPaymentLink({
+              pa: payeeVpa,
+              pn: carpenterName || 'TimberFlow Technician',
+              am: job.payoutAmount,
+              tr: job.orderId || job.id,
+              tn: `Assembly ${job.orderId || job.id}`,
+            });
+            return (
             <div className="wallet-payment-alert customer-pay" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
               <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
                 <AlertCircle size={18} style={{ flexShrink: 0 }} />
                 <div>
                   <strong>Customer Pay Order:</strong> Collect payment of 
                   <span style={{ fontSize: '0.85rem', fontWeight: '800' }}> ₹{job.payoutAmount} </span> 
-                  via cash/UPI directly from client before final signature.
+                  directly from client ({carpenterUpiId ? `to ${carpenterUpiId}` : 'via cash/UPI'}) before final signature.
                 </div>
               </div>
+              {collectionMode === 'UPI' && (
+                <UpiQrCode upiLink={upiLink} payeeVpa={payeeVpa} amount={job.payoutAmount} />
+              )}
               <a
-                href={buildUpiPaymentLink({
-                  am: job.payoutAmount,
-                  tr: job.orderId || job.id,
-                  tn: `Assembly ${job.orderId || job.id}`,
-                })}
+                href={upiLink}
                 className="btn btn-secondary"
                 style={{ width: '100%', textAlign: 'center', fontSize: '0.75rem', textDecoration: 'none' }}
               >
@@ -820,7 +830,8 @@ export default function CarpenterJobDetail({
                 )}
               </div>
             </div>
-          ) : (
+            );
+          })() : (
             <div className="wallet-payment-alert company-pay">
               <CheckCircle size={18} style={{ flexShrink: 0 }} />
               <div>

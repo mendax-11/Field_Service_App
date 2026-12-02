@@ -43,6 +43,22 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   
   const [, setLocalUpdateCounter] = useState(0);
   const [showSyncDrawer, setShowSyncDrawer] = useState(false);
+  const [toast, setToast] = useState(null);
+  const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
+  const showToast = (message, type = 'info') => {
+    setToast({ message, type });
+    setTimeout(() => setToast(null), 3500);
+  };
+  useEffect(() => {
+    const onOnline = () => setIsOnline(true);
+    const onOffline = () => setIsOnline(false);
+    window.addEventListener('online', onOnline);
+    window.addEventListener('offline', onOffline);
+    return () => {
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('offline', onOffline);
+    };
+  }, []);
   const syncStatus = getSyncStatus();
   const syncQueueItems = getSyncQueueItems();
   useEffect(() => {
@@ -572,7 +588,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   const handleDamageSubmit = (e) => {
     e.preventDefault();
     if (!damagePartName || !damageNotes) {
-      alert("Please specify the damaged part name and details.");
+      showToast("Please specify the damaged part name and details.", "error");
       return;
     }
     
@@ -600,7 +616,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       paidBy: 'Company',
     });
     if (!validation.valid) {
-      alert(validation.error);
+      showToast(validation.error, "error");
       return;
     }
     const amountVal = validation.amount;
@@ -645,7 +661,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
     setShowExtraChargeForm(false);
 
     refetchJobs();
-    alert("Reimbursement request submitted successfully!");
+    showToast("Reimbursement request submitted successfully!", "success");
   };
 
 
@@ -823,11 +839,11 @@ Your review helps us serve you better. Thank you!`;
     recordPayoutLedgerEntry({
       orderId: job.orderId || job.id,
       technicianId: actorId,
-      entryType: paymentStatusUpdate === 'Collected on-site' ? 'CashCollectedOffset' : 'Payout',
-      amount: paymentStatusUpdate === 'Collected on-site' ? -Number(job.payout || 0) : Number(job.payout || 0),
+      entryType: paymentStatusUpdate === 'Collected on-site' ? 'DirectCustomerCollection' : 'Payout',
+      amount: Number(job.payout || 0),
       reason: paymentStatusUpdate === 'Collected on-site'
-        ? `On-site ${collectionMode} collection offset`
-        : 'Job completion payout',
+        ? `Direct customer ${collectionMode} collection (settled on-site)`
+        : 'Company Pay job completion payout',
       settlementReference: paymentStatusUpdate === 'Collected on-site'
         ? (upiTransactionRef.trim() || collectionMode)
         : '',
@@ -1146,6 +1162,35 @@ Your review helps us serve you better. Thank you!`;
           </div>
         </header>
 
+        {!isOnline && (
+          <div style={{
+            background: 'rgba(245, 158, 11, 0.18)',
+            borderBottom: '1px solid rgba(245, 158, 11, 0.35)',
+            color: '#fde68a',
+            padding: '6px 12px',
+            fontSize: '0.72rem',
+            textAlign: 'center',
+            fontWeight: 600,
+          }}>
+            Offline Mode — changes saved locally{syncStatus.pending > 0 ? ` (${syncStatus.pending} queued)` : ''}
+          </div>
+        )}
+
+        {toast && (
+          <div style={{
+            margin: '8px 12px 0',
+            padding: '10px 12px',
+            borderRadius: '8px',
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            background: toast.type === 'error' ? 'rgba(239, 68, 68, 0.2)' : 'rgba(16, 185, 129, 0.2)',
+            border: `1px solid ${toast.type === 'error' ? 'rgba(239, 68, 68, 0.45)' : 'rgba(16, 185, 129, 0.45)'}`,
+            color: toast.type === 'error' ? '#fecaca' : '#a7f3d0',
+          }}>
+            {toast.message}
+          </div>
+        )}
+
         {showSyncDrawer && syncQueueItems.length > 0 && (
           <div style={{
             margin: '8px 12px',
@@ -1312,6 +1357,11 @@ Your review helps us serve you better. Thank you!`;
             <CarpenterJobDetail
               job={job}
               directJobId={directJobId}
+              carpenterUpiId={
+                (carpentersData?.items || []).find(
+                  c => c.id === job.assignedCarpenterId || c.name === carpenterName
+                )?.upiId || ''
+              }
               collectionMode={collectionMode}
               setCollectionMode={setCollectionMode}
               upiTransactionRef={upiTransactionRef}

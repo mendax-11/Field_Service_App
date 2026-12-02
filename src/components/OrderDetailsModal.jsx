@@ -70,6 +70,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
   const [lat, setLat] = useState(order.lat ?? '');
   const [lng, setLng] = useState(order.lng ?? '');
   const [evidenceOverride, setEvidenceOverride] = useState(null);
+  const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
   const userRole = getUserRole();
   const activeEvidenceOrder = evidenceOverride || displayOrder;
@@ -294,7 +295,12 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
   const renderEvidencePhoto = (photo, type, idx, label) => (
     <div key={`${type}-${idx}`} className="evidence-media-item">
       <div className="evidence-media-thumb">
-        <img src={photo} alt={`${label} ${idx + 1}`} />
+        <img
+          src={photo}
+          alt={`${label} ${idx + 1}`}
+          style={{ cursor: 'zoom-in' }}
+          onClick={() => setLightboxPhoto({ src: photo, label: `${label} ${idx + 1}` })}
+        />
         <div className="evidence-media-actions">
           <button
             type="button"
@@ -1319,6 +1325,33 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
           </div>
         </div>
       </div>
+
+      {lightboxPhoto && (
+        <div
+          onClick={() => setLightboxPhoto(null)}
+          style={{
+            position: 'fixed',
+            inset: 0,
+            zIndex: 9999,
+            background: 'rgba(0, 0, 0, 0.85)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            padding: '24px',
+            cursor: 'zoom-out',
+          }}
+        >
+          <img
+            src={lightboxPhoto.src}
+            alt={lightboxPhoto.label}
+            style={{ maxWidth: '90vw', maxHeight: '80vh', borderRadius: '10px', objectFit: 'contain' }}
+          />
+          <span style={{ color: '#e2e8f0', marginTop: '10px', fontSize: '0.85rem' }}>
+            {lightboxPhoto.label} (click anywhere to close)
+          </span>
+        </div>
+      )}
     </div>
   );
 }

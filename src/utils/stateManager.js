@@ -2983,6 +2983,8 @@ export const fsaQueries = {
             qualityScore,
             maxActiveJobs,
             max_active_jobs: maxActiveJobs,
+            upiId: record.upi_id || local?.upiId || local?.upi_id || '',
+            upi_id: record.upi_id || local?.upiId || local?.upi_id || '',
             pincodes: [...new Set([...(record.pincodes || []), ...(local?.pincodes || [])])]
           };
         });

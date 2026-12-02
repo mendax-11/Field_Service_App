@@ -42,3 +42,14 @@ test('builds a valid INR UPI payment link', () => {
   assert.match(link, /am=1500\.00/);
   assert.match(link, /cu=INR/);
 });
+
+test('routes customer pay UPI link directly to carpenter VPA when provided', () => {
+  const link = buildUpiPaymentLink({
+    pa: 'ramesh@okicici',
+    pn: 'Ramesh Kumar',
+    am: 900,
+    tr: 'FLP-2002',
+  });
+  assert.match(link, /pa=ramesh%40okicici/);
+  assert.match(link, /am=900\.00/);
+});

@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-/* global routerAdd, DynamicModel, Record, $app, $os */
+/* global routerAdd, onRecordAfterUpdateSuccess, DynamicModel, Record, $app, $os, $http */
 
 // Server-side OTP generation/verification & PII-safe public tracking endpoint.
 routerAdd('POST', '/api/timberflow/otp/send', (e) => {
@@ -25,6 +25,7 @@ routerAdd('POST', '/api/timberflow/otp/send', (e) => {
   const otp = String(Math.floor(1000 + Math.random() * 9000));
   order.set('otp', otp);
   order.set('otp_sent', true);
+  order.set('otp_attempts', 0);
   $app.save(order);
 
   const phone = String(order.getString('customer_phone') || '');
@@ -53,13 +54,26 @@ routerAdd('POST', '/api/timberflow/otp/verify', (e) => {
     return e.json(403, { error: 'Not authorized for this order' });
   }
 
+  const attempts = Number(order.getFloat('otp_attempts') || 0);
+  if (attempts >= 5) {
+    return e.json(429, { verified: false, error: 'Too many failed OTP attempts. Please request a new OTP.' });
+  }
+
   const expected = String(order.getString('otp') || '').trim();
   const provided = String(body.otp || '').trim();
   if (!expected || expected !== provided) {
+    const nextAttempts = attempts + 1;
+    order.set('otp_attempts', nextAttempts);
+    if (nextAttempts >= 5) {
+      order.set('otp', '');
+      order.set('otp_sent', false);
+    }
+    $app.save(order);
     return e.json(400, { verified: false, error: 'Incorrect verification code' });
   }
 
   order.set('otp_verified', true);
+  order.set('otp_attempts', 0);
   $app.save(order);
 
   return e.json(200, { verified: true });
@@ -102,10 +116,22 @@ routerAdd('POST', '/api/timberflow/direct-job', (e) => {
     jobId: body.jobId,
   });
 
+  const pinAttempts = Number(order.getFloat('pin_attempts') || 0);
+  if (pinAttempts >= 5) {
+    return e.json(429, { error: 'PIN locked due to too many failed attempts. Contact your dispatcher.' });
+  }
+
   const expectedPin = String(order.getString('tech_access_pin') || '').trim();
   const providedPin = String(body.pin || '').trim();
   if (!expectedPin || expectedPin !== providedPin) {
+    order.set('pin_attempts', pinAttempts + 1);
+    $app.save(order);
     return e.json(403, { error: 'Invalid verification PIN' });
+  }
+
+  if (pinAttempts > 0) {
+    order.set('pin_attempts', 0);
+    $app.save(order);
   }
 
   return e.json(200, {
@@ -250,3 +276,40 @@ routerAdd('POST', '/api/timberflow/payments/webhook', (e) => {
 
   return e.json(200, { status: 'recorded', orderId: order.getString('order_id'), paymentRef: body.paymentRef });
 });
+
+onRecordAfterUpdateSuccess((e) => {
+  const webhookUrl = $os.getenv('N8N_WEBHOOK_URL');
+  if (!webhookUrl) return;
+
+  const currentStatus = e.record.getString('assembly_status') || e.record.getString('status');
+  const prevStatus = e.record.original()?.getString('assembly_status') || e.record.original()?.getString('status');
+  if (!currentStatus || currentStatus === prevStatus) return;
+
+  const eventName = currentStatus === 'In Progress'
+    ? 'transit_started'
+    : currentStatus === 'Completed'
+      ? 'job_completed'
+      : '';
+  if (!eventName) return;
+
+  try {
+    $http.send({
+      url: webhookUrl,
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event: eventName,
+        timestamp: new Date().toISOString(),
+        data: {
+          orderId: e.record.getString('order_id'),
+          customerName: e.record.getString('customer_name'),
+          customerPhone: e.record.getString('customer_phone'),
+          carpenterName: e.record.getString('assigned_carpenter_name'),
+        },
+      }),
+      timeout: 5,
+    });
+  } catch {
+    // Non-blocking webhook dispatch
+  }
+}, 'orders');
