@@ -12,11 +12,12 @@ import {
   AlertTriangle,
   LogOut
 } from 'lucide-react';
-import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, addNotification, isActiveOrder, buildInstallationCommand, getSyncStatus, pb, queueSyncOperation } from '../utils/stateManager';
+import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, addNotification, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
 import { persistInstallationCommand } from '../services/operationalCommands';
 import { useQuery } from '@tanstack/react-query';
 import { getTranslation } from '../utils/translations';
 import { captureAndStampPhoto } from '../utils/photoStamper';
+import { validateExpenseClaim } from '../domain/expenseGuardrails';
 
 import './CarpenterPortal.css';
 
@@ -35,11 +36,15 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
     localStorage.setItem('fsa_carpenter_lang', lang);
   };
 
-  const { data: carpentersData = { items: [] } } = useQuery(fsaQueries.carpenters.all(1, 500));
-  const { data: jobsData = { items: [] }, refetch: refetchJobs } = useQuery(fsaQueries.orders.all(1, 500));
+  const { data: carpentersData = { items: [] } } = useQuery(fsaQueries.carpenters.all(1, 200));
+  const { data: jobsData = { items: [] }, refetch: refetchJobs } = useQuery(
+    fsaQueries.orders.search(1, 100, { carpenter: carpenterName, showArchived: true })
+  );
   
   const [, setLocalUpdateCounter] = useState(0);
+  const [showSyncDrawer, setShowSyncDrawer] = useState(false);
   const syncStatus = getSyncStatus();
+  const syncQueueItems = getSyncQueueItems();
   useEffect(() => {
     if (jobsData && jobsData.items) {
       stateManager.hydrateOrders(jobsData.items);
@@ -585,11 +590,18 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   // Submit Extra Charge Request
   const handleExtraChargeSubmit = (e) => {
     e.preventDefault();
-    const amountVal = Number(chargeAmount);
-    if (!chargeNotes.trim() || isNaN(amountVal) || amountVal <= 0) {
-      alert("Please enter a valid amount and notes for the extra charge.");
+    const validation = validateExpenseClaim({
+      type: chargeType,
+      amount: chargeAmount,
+      notes: chargeNotes,
+      receipt: chargeReceipt,
+      paidBy: 'Company',
+    });
+    if (!validation.valid) {
+      alert(validation.error);
       return;
     }
+    const amountVal = validation.amount;
     const timestamp = new Date().toISOString();
     const newCharge = {
       id: `ec_${Date.now()}`,
@@ -646,10 +658,11 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   };
 
   // Trigger Send OTP
-  const handleSendOtp = (jobId) => {
+  const handleSendOtp = async (jobId) => {
     const currentJob = stateManager.getJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) return;
-    const updatedJob = stateManager.updateJob(jobId, { otpSent: true }) || currentJob;
+    const otpResult = await sendOrderOtp(jobId);
+    const updatedJob = otpResult?.order || stateManager.getJobById(jobId) || currentJob;
     if (directJobId && matchesJobId(updatedJob, directJobId)) {
       setDirectJob(normalizeOrder(updatedJob));
     }
@@ -680,27 +693,41 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   };
 
   // Verify OTP
-  const handleVerifyOtp = (jobId) => {
+  const handleVerifyOtp = async (jobId) => {
     const currentJob = stateManager.getJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) {
       setOtpError('This job could not be loaded. Please reload the job and try again.');
       return;
     }
-    if (String(enteredOtp).trim() === String(currentJob.otp).trim()) {
-      const updatedJob = stateManager.updateJob(jobId, { otpVerified: true }) || { ...currentJob, otpVerified: true };
+    const result = await verifyOrderOtp(jobId, enteredOtp);
+    if (result.verified) {
+      const updatedJob = result.order || { ...currentJob, otpVerified: true };
       if (directJobId && matchesJobId(updatedJob, directJobId)) {
         setDirectJob(normalizeOrder(updatedJob));
       }
       setOtpError('');
       setSmsNotification(null); // Clear notification once verified
     } else {
-      setOtpError("Incorrect verification code. Please check details.");
+      setOtpError(result.error || "Incorrect verification code. Please check details.");
     }
   };
 
   // Verify direct link PIN
   const handleVerifyDirectPin = async (e) => {
     e.preventDefault();
+    const serverJob = await fetchDirectJobWithPin(directJobId, enteredPin);
+    if (serverJob?.unauthorized) {
+      setPinError("Invalid verification PIN. Please verify with your subcontractor manager.");
+      return;
+    }
+    if (serverJob) {
+      setDirectJob(serverJob);
+      setSelectedJobId(serverJob.orderId || serverJob.id || directJobId);
+      setPinVerified(true);
+      setPinError('');
+      return;
+    }
+
     let currentJob = stateManager.getJobById(directJobId);
     if (!currentJob && stateManager.fetchJobFromServer) {
       currentJob = await stateManager.fetchJobFromServer(directJobId);
@@ -791,6 +818,13 @@ Your review helps us serve you better. Thank you!`;
     );
     persistServerCommand({ ...completion, idempotencyKey: `complete_${job.id || job.orderId}` }, job);
     const paymentStatusUpdate = (job.paymentType === 'Customer Pay' || job.paymentType === 'Customer') ? 'Collected on-site' : 'Pending Payout';
+    recordPayoutLedgerEntry({
+      orderId: job.orderId || job.id,
+      technicianId: actorId,
+      entryType: paymentStatusUpdate === 'Collected on-site' ? 'CashCollectedOffset' : 'Payout',
+      amount: paymentStatusUpdate === 'Collected on-site' ? -Number(job.payout || 0) : Number(job.payout || 0),
+      reason: paymentStatusUpdate === 'Collected on-site' ? 'On-site customer collection offset' : 'Job completion payout',
+    });
     
     // Stop GPS tracking when job completes
     if (gpsWatchRef.current) {
@@ -1028,9 +1062,15 @@ Your review helps us serve you better. Thank you!`;
           </div>
           <div className="header-actions">
             {(syncStatus.pending || syncStatus.failed || syncStatus.conflicts) > 0 && (
-              <span className="sync-status-pill" title="Offline changes waiting to sync">
+              <button
+                type="button"
+                className="sync-status-pill"
+                title="Click to inspect offline sync queue & conflicts"
+                onClick={() => setShowSyncDrawer(prev => !prev)}
+                style={{ cursor: 'pointer', border: 'none' }}
+              >
                 Sync: {syncStatus.pending} pending{syncStatus.failed ? `, ${syncStatus.failed} failed` : ''}{syncStatus.conflicts ? `, ${syncStatus.conflicts} conflict` : ''}
-              </span>
+              </button>
             )}
             {/* GPS Live Indicator */}
             {gpsActive && (
@@ -1091,10 +1131,58 @@ Your review helps us serve you better. Thank you!`;
               <option value="en" style={{color: '#000'}}>EN</option>
               <option value="hi" style={{color: '#000'}}>HI</option>
               <option value="ta" style={{color: '#000'}}>TA</option>
+              <option value="kn" style={{color: '#000'}}>KN</option>
+              <option value="te" style={{color: '#000'}}>TE</option>
+              <option value="mr" style={{color: '#000'}}>MR</option>
             </select>
 
           </div>
         </header>
+
+        {showSyncDrawer && syncQueueItems.length > 0 && (
+          <div style={{
+            margin: '8px 12px',
+            padding: '12px',
+            borderRadius: '10px',
+            background: 'rgba(15, 23, 42, 0.95)',
+            border: '1px solid rgba(251, 191, 36, 0.35)',
+            fontSize: '0.75rem',
+          }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+              <strong>Offline Sync Queue ({syncQueueItems.length})</strong>
+              <button type="button" onClick={() => setShowSyncDrawer(false)} style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer' }}>✕</button>
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+              {syncQueueItems.map(item => (
+                <div key={item.idempotencyKey} style={{ padding: '8px', borderRadius: '6px', background: 'rgba(30, 41, 59, 0.8)' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', gap: '8px' }}>
+                    <span><strong>{item.type}</strong> ({item.data?.orderId || item.idempotencyKey})</span>
+                    <span style={{ color: item.status === 'conflict' ? '#f87171' : '#fbbf24' }}>{item.status}</span>
+                  </div>
+                  {item.lastError && <div style={{ color: '#fca5a5', fontSize: '0.68rem', marginTop: '4px' }}>{item.lastError}</div>}
+                  <div style={{ display: 'flex', gap: '8px', marginTop: '6px' }}>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ padding: '4px 10px', fontSize: '0.68rem' }}
+                      onClick={() => { retrySyncCommand(item.idempotencyKey); setLocalUpdateCounter(c => c + 1); }}
+                    >
+                      Retry / Force Sync
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '4px 10px', fontSize: '0.68rem' }}
+                      onClick={() => { discardSyncCommand(item.idempotencyKey); setLocalUpdateCounter(c => c + 1); }}
+                    >
+                      Discard
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
 
         {/* SMS Notification Banner simulation */}

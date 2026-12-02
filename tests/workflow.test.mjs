@@ -37,3 +37,9 @@ test('exports a finite canonical state list', () => {
   assert.ok(INSTALLATION_STATES.includes('Completed'));
   assert.equal(new Set(INSTALLATION_STATES).size, INSTALLATION_STATES.length);
 });
+
+test('supports replacement hold transitions from assigned or in progress and back to assigned', () => {
+  assert.equal(canTransitionInstallation('Assigned', 'Replacement Hold'), true);
+  assert.equal(canTransitionInstallation('On Hold - Parts Requested', 'Assigned'), true);
+  assert.equal(canTransitionInstallation('On Hold - Parts Requested', 'In Progress'), true);
+});

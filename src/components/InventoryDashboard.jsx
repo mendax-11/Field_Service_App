@@ -1,7 +1,7 @@
 // src/components/InventoryDashboard.jsx
 import { useState, useEffect } from 'react';
 import { Package, Check, ClipboardList, AlertOctagon, User, FileText, Image as ImageIcon, Search } from 'lucide-react';
-import { updateOrder, saveOrders, addNotification, getUserRole, fsaQueries, normalizeOrder, stateManager } from '../utils/stateManager';
+import { updateOrder, saveOrders, addNotification, getUserRole, fsaQueries, normalizeOrder, stateManager, pb } from '../utils/stateManager';
 import { useQuery } from '@tanstack/react-query';
 import './InventoryDashboard.css';
 import { canTransitionReplacement } from '../domain/replacementWorkflow';
@@ -47,7 +47,7 @@ function hasOpenPartRequest(order) {
   if (hasPartsDispatchedLog(order)) return false;
   const hasPendingRequest = !!(order.damageReport || order.damage_report || order.replacement_request)
     && !['approved', 'dispatched', 'resolved', 'closed'].includes(requestStatus);
-  return (order.jobStatus === 'On Hold - Parts Requested' || order.status === 'On Hold - Parts Requested' || hasPendingRequest)
+  return (order.jobStatus === 'Replacement Hold' || order.status === 'Replacement Hold' || order.jobStatus === 'On Hold - Parts Requested' || order.status === 'On Hold - Parts Requested' || hasPendingRequest)
     && !['approved', 'dispatched', 'resolved', 'closed'].includes(requestStatus);
 }
 
@@ -66,7 +66,9 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [processingId, setProcessingId] = useState(null);
 
-  const { data: ordersData = { items: [] }, refetch: refetchOrders } = useQuery(fsaQueries.orders.all(1, 500));
+  const { data: ordersData = { items: [] }, refetch: refetchOrders } = useQuery(
+    fsaQueries.orders.all(1, 100, '(damage_report!=null || assembly_status="Replacement Hold" || assembly_status="On Hold - Parts Requested")')
+  );
   const getMergedOrders = () => {
     const localOrders = stateManager.getOrders();
     const serverOrders = (ordersData.items || []).map(normalizeOrder).filter(Boolean);
@@ -172,6 +174,15 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
         };
 
         const updatedOrder = updateOrder(orderId, updatedFields);
+        if (navigator.onLine && pb.authStore?.isValid) {
+          pb.collection('replacement_tickets').create({
+            order_id: orderId,
+            part_name: requestedParts || 'Requested parts package',
+            notes: 'Parts approved & dispatched',
+            status: 'Dispatched',
+            resolved_by: getUserRole(),
+          }, { $autoCancel: false }).catch(() => {});
+        }
         const fallbackUpdatedOrder = normalizeOrder({ ...order, ...updatedFields });
         stateManager.addComment(
           orderId,

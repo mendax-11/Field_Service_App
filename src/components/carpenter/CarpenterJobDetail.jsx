@@ -5,6 +5,7 @@ import {
 import SignatureCanvas from '../SignatureCanvas';
 import { captureAndStampPhoto } from '../../utils/photoStamper';
 import { getDeliveryTiming } from '../../utils/deliveryTiming';
+import { buildUpiPaymentLink } from '../../domain/expenseGuardrails';
 
 export default function CarpenterJobDetail({ 
   job, directJobId, setEnteredOtp, setOtpError, getMaskedValue, t, 
@@ -777,14 +778,27 @@ export default function CarpenterJobDetail({
           </h4>
 
           {/* Wallet Alert based on payment type */}
-          {job.paymentType === 'Customer' ? (
-            <div className="wallet-payment-alert customer-pay">
-              <AlertCircle size={18} style={{ flexShrink: 0 }} />
-              <div>
-                <strong>Customer Pay Order:</strong> Collect payment of 
-                <span style={{ fontSize: '0.85rem', fontWeight: '800' }}> ₹{job.payoutAmount} </span> 
-                via cash/UPI directly from client before final signature.
+          {(job.paymentType === 'Customer' || job.paymentType === 'Customer Pay') ? (
+            <div className="wallet-payment-alert customer-pay" style={{ flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                <AlertCircle size={18} style={{ flexShrink: 0 }} />
+                <div>
+                  <strong>Customer Pay Order:</strong> Collect payment of 
+                  <span style={{ fontSize: '0.85rem', fontWeight: '800' }}> ₹{job.payoutAmount} </span> 
+                  via cash/UPI directly from client before final signature.
+                </div>
               </div>
+              <a
+                href={buildUpiPaymentLink({
+                  am: job.payoutAmount,
+                  tr: job.orderId || job.id,
+                  tn: `Assembly ${job.orderId || job.id}`,
+                })}
+                className="btn btn-secondary"
+                style={{ width: '100%', textAlign: 'center', fontSize: '0.75rem', textDecoration: 'none' }}
+              >
+                Open UPI Payment App (₹{job.payoutAmount})
+              </a>
             </div>
           ) : (
             <div className="wallet-payment-alert company-pay">

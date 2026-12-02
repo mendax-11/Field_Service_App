@@ -9,8 +9,9 @@ import {
 import { 
   getUserRole, setUserRole, hasRole, hasPermission,
   saveOrders, addNotification, updateOrder, addOrder, checkSlaBreaches,
-  getN8nConfig, saveN8nConfig, getNotifications, autoAllocateOrders, clearNotifications,
-  exportOrdersCSV, pb, resetState, fsaQueries, normalizeOrder, stateManager, isActiveOrder, getSyncStatus, buildPayoutCommand
+  getN8nConfig, saveN8nConfig, getNotifications, autoAllocateOrdersServer, clearNotifications,
+  exportOrdersCSV, pb, resetState, fsaQueries, normalizeOrder, stateManager, isActiveOrder, getSyncStatus, buildPayoutCommand,
+  recordExpenseClaim, recordPayoutLedgerEntry
 } from '../utils/stateManager';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -1031,8 +1032,9 @@ export default function AdminPortal() {
     }
   };
 
-  const handleAutoAllocate = () => {
-    const allocated = autoAllocateOrders();
+  const handleAutoAllocate = async () => {
+    const result = await autoAllocateOrdersServer();
+    const allocated = result?.allocatedCount || 0;
     if (allocated > 0) {
       triggerRefresh();
       alert(`Auto-Allocation Complete!\nSmart-assigned ${allocated} jobs to carpenters.`);
@@ -1446,6 +1448,27 @@ export default function AdminPortal() {
         ]
       });
 
+      if (changedOrder && targetClaim) {
+        recordExpenseClaim({
+          orderId,
+          claimType: targetClaim.type || 'Other',
+          amount: Number(targetClaim.amount || 0),
+          notes: targetClaim.notes || '',
+          status: resolution,
+          paidBy: targetClaim.paidBy || 'Company',
+          requestedBy: targetClaim.requestedBy || '',
+          resolvedBy: role,
+        });
+        if (resolution === 'Approved' && Number(targetClaim.amount || 0) > 0) {
+          recordPayoutLedgerEntry({
+            orderId,
+            technicianId: changedOrder.assignedCarpenterId || '',
+            entryType: 'Adjustment',
+            amount: Number(targetClaim.amount || 0),
+            reason: `Approved extra charge: ${targetClaim.type || 'Expense'}`,
+          });
+        }
+      }
       return changedOrder;
     });
 

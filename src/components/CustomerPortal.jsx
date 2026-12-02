@@ -1,7 +1,7 @@
 // src/components/CustomerPortal.jsx
 import { useState, useEffect } from 'react';
 import './CustomerPortal.css';
-import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder } from '../utils/stateManager';
+import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking } from '../utils/stateManager';
 import { useQuery } from '@tanstack/react-query';
 
 import { ClipboardList, CheckCircle, Clock, Truck, AlertTriangle, Package, MapPin, Star, ExternalLink } from 'lucide-react';
@@ -62,7 +62,15 @@ export default function CustomerPortal({ orderId }) {
         }
       }
 
-      // 2. Query PocketBase directly for the single order
+      // 2. Try PII-safe public tracking endpoint first (works without auth)
+      const publicTrack = await fetchPublicOrderTracking(orderId);
+      if (publicTrack && active) {
+        setOrder(normalizeOrder(publicTrack));
+        setNotFound(false);
+        return;
+      }
+
+      // 3. Query PocketBase directly for the single order (when authenticated)
       try {
         const record = await pb.collection('orders').getFirstListItem(`order_id="${orderId}"`, { 
           expand: 'assigned_carpenter',

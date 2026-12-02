@@ -11,6 +11,7 @@ import { offlineQueueStorage } from './offlineQueueStorage.js';
 import { persistInstallationCommand } from '../services/operationalCommands.js';
 import { createNotificationEvent } from '../domain/notificationEvents.js';
 import { getOrderQueryOptions } from '../domain/orderQuery.js';
+import { allocateOrders } from '../domain/routing.js';
 
 export { INSTALLATION_STATES, validateInstallationTransition, can };
 export { canTransitionInstallation } from '../domain/installationStatus.js';
@@ -335,7 +336,13 @@ export function normalizeOrder(o) {
     partHoldPreviousStatus: damageReport?.previousStatus || o.partHoldPreviousStatus || o.part_hold_previous_status || '',
     part_hold_previous_status: damageReport?.previousStatus || o.partHoldPreviousStatus || o.part_hold_previous_status || '',
     secureSignatureUrl: o.secureSignatureUrl || o.secure_signature_url || '',
-    securePhotoUrl: o.securePhotoUrl || o.secure_photo_url || ''
+    securePhotoUrl: o.securePhotoUrl || o.secure_photo_url || '',
+    version: Number(o.version || 0),
+    lat: o.lat !== undefined ? Number(o.lat) : null,
+    lng: o.lng !== undefined ? Number(o.lng) : null,
+    slotWindow: o.slotWindow || o.slot_window || '',
+    slot_window: o.slotWindow || o.slot_window || '',
+    allocationFailureReason: o.allocationFailureReason || o.allocation_failure_reason || ''
   };
 }
 
@@ -1332,110 +1339,27 @@ export const addAuditLog = (orderId, action, user, comments) => {
 };
 
 // Smart Auto-Allocation Engine
+export async function autoAllocateOrdersServer() {
+  if (navigator.onLine && pb.authStore?.isValid) {
+    try {
+      const res = await pb.send('/api/timberflow/auto-allocate', { method: 'POST', $autoCancel: false });
+      if (res && typeof res.allocatedCount === 'number') {
+        window.dispatchEvent(new Event('fsa_storage_update'));
+        return res;
+      }
+    } catch {
+      // Fall back to client allocation if server hook is not active
+    }
+  }
+  const allocatedCount = autoAllocateOrders();
+  return { allocatedCount, uncoveredCount: 0, source: 'local' };
+}
+
 export const autoAllocateOrders = () => {
   const orders = getOrders();
   const carpenters = getCarpenters();
-  let allocatedCount = 0;
-  const todayStr = new Date().toISOString();
-  const activeWorkloads = new Map();
-
-  carpenters.forEach(c => {
-    activeWorkloads.set(c.name, orders.filter(o => o.assignedCarpenter === c.name && isActiveOrder(o)).length);
-  });
-
-  const updatedOrders = orders.map(order => {
-    const deliveryStatus = order.deliveryStatus || order.delivery_status || '';
-    const jobStatus = order.jobStatus || order.status || '';
-    const isAssignable = !order.archived
-      && !order.is_archived
-      && !order.assignmentHold
-      && !order.assignment_hold
-      && deliveryStatus !== 'Cancelled'
-      && deliveryStatus === 'Delivered'
-      && jobStatus !== 'Completed';
-
-    if (isAssignable && (jobStatus === 'Unassigned' || !order.assignedCarpenter)) {
-      const orderPincode = order.pincode || '';
-      
-      // Filter carpenters serving this pincode
-      let matchingCarpenters = carpenters.filter(c => c.pincodes && c.pincodes.includes(orderPincode));
-      
-      // Fallback if no matching pincode carpenters
-      if (matchingCarpenters.length === 0) {
-        matchingCarpenters = carpenters;
-      }
-
-      // Rank-to-complexity: Expert handles high-payout jobs, Apprentice handles any
-      const RANK_SCORE = { 'Expert': 3, 'Intermediate': 2, 'Apprentice': 1 };
-      const orderPayout = order.payout || order.assembly_payout || 0;
-      // Industry Standard Payout Thresholds: Expert (₹1000+), Intermediate (₹600+), Apprentice (under ₹600)
-      const minRankNeeded = orderPayout >= 1000 ? 'Expert' : orderPayout >= 600 ? 'Intermediate' : 'Apprentice';
-      const minScore = RANK_SCORE[minRankNeeded] || 1;
-      
-      // Filter by skill eligibility first
-      const eligibleCarpenters = matchingCarpenters.filter(c => (RANK_SCORE[c.rank] || 1) >= minScore);
-      const candidatePool = eligibleCarpenters.length > 0 ? eligibleCarpenters : matchingCarpenters;
-
-      // Filter out carpenters who are at or above their capacity limit (custom maxActiveJobs or fallback to MAX_ACTIVE_JOBS)
-      const underCapacityCarpenters = candidatePool.filter(c => {
-        const limit = Number(c.maxActiveJobs ?? c.max_active_jobs ?? MAX_ACTIVE_JOBS);
-        return (activeWorkloads.get(c.name) || 0) < limit;
-      });
-
-      // Map to weighted score
-      const scoredCarpenters = underCapacityCarpenters.map(c => {
-        const qs = Number(c.qualityScore || 100);
-        const limit = Number(c.maxActiveJobs ?? c.max_active_jobs ?? MAX_ACTIVE_JOBS);
-        const active = activeWorkloads.get(c.name) || 0;
-        
-        const qualityPoints = qs / 2; // e.g. 100 score = 50 pts
-        const capacityPoints = (limit - active) * 10; // e.g. 5 spare slots = 50 pts
-        
-        let rankPoints = 0;
-        if (c.rank === 'Expert') rankPoints = 15;
-        if (c.rank === 'Intermediate') rankPoints = 10;
-        if (c.rank === 'Apprentice') rankPoints = 5;
-
-        const totalScore = qualityPoints + capacityPoints + rankPoints;
-
-        return {
-          carpenter: c,
-          totalScore,
-          breakdown: `Quality: ${qs} (+${qualityPoints}pts) | Capacity: ${limit - active} spare (+${capacityPoints}pts) | Rank: ${c.rank} (+${rankPoints}pts) | Total = ${totalScore}`
-        };
-      });
-
-      // Sort by total score (descending)
-      scoredCarpenters.sort((a, b) => b.totalScore - a.totalScore);
-
-      const winner = scoredCarpenters[0];
-      if (winner) {
-        const bestCarpenter = winner.carpenter;
-        activeWorkloads.set(bestCarpenter.name, (activeWorkloads.get(bestCarpenter.name) || 0) + 1);
-        allocatedCount++;
-        return {
-          ...order,
-          assignedCarpenter: bestCarpenter.name,
-          assignedCarpenterId: bestCarpenter.id,
-          assigned_carpenter_name: bestCarpenter.name,
-          assigned_carpenter_id: bestCarpenter.id,
-          assignmentHold: false,
-          assignment_hold: false,
-          jobStatus: 'Assigned',
-          assignedDate: todayStr,
-          auditLogs: [
-            ...(order.auditLogs || []),
-            {
-              timestamp: todayStr,
-              action: 'Carpenter Assigned (Auto-Weighted)',
-              user: 'Auto-Allocation Engine',
-              comments: `Assigned to ${bestCarpenter.name} based on Industry Standard Weighted Score: [${winner.breakdown}]`
-            }
-          ]
-        };
-      }
-    }
-    return order;
+  const { updatedOrders, allocatedCount, uncoveredCount } = allocateOrders(orders, carpenters, {
+    maxActiveJobs: MAX_ACTIVE_JOBS,
   });
 
   if (allocatedCount > 0) {
@@ -1444,23 +1368,23 @@ export const autoAllocateOrders = () => {
       return old && old.jobStatus !== o.jobStatus;
     });
     saveOrders(updatedOrders, newlyAllocated);
-    
-    // Trigger webhooks for the new assignments
-    updatedOrders.forEach(o => {
-      if (o.jobStatus === 'Assigned' && !orders.find(old => old.id === o.id && old.jobStatus === 'Assigned')) {
-        const assignedCarp = getCarpenters().find(c => c.name === o.assignedCarpenter);
-        triggerN8nWebhook('technician_job_assigned', {
-          technician_name: assignedCarp?.name || o.assignedCarpenter,
-          technician_phone: assignedCarp?.phone || '',
-          order_id: o.id,
-          order_ref: o.orderId,
-          customer_pincode: o.pincode,
-          payout: o.payout
-        });
-      }
+
+    newlyAllocated.forEach(o => {
+      const assignedCarp = carpenters.find(c => c.name === o.assignedCarpenter);
+      triggerN8nWebhook('technician_job_assigned', {
+        technician_name: assignedCarp?.name || o.assignedCarpenter,
+        technician_phone: assignedCarp?.phone || '',
+        order_id: o.id,
+        order_ref: o.orderId,
+        customer_pincode: o.pincode,
+        payout: o.payout
+      });
     });
 
     addNotification(`Auto-Allocation complete. Assigned ${allocatedCount} jobs to carpenters.`, 'admin@service.com', 'Admin');
+  } else if (uncoveredCount > 0) {
+    saveOrdersLocalOnly(updatedOrders);
+    addNotification(`${uncoveredCount} order(s) remain unassigned due to missing technician pincode coverage.`, 'admin@service.com', 'Admin');
   }
 
   return allocatedCount;
@@ -1563,9 +1487,9 @@ export const stateManager = {
         damagePhoto: damageReport.photo,
         partsList: partName,
         carpenterComments: notes,
-        jobStatus: 'On Hold - Parts Requested',
-        status: 'On Hold - Parts Requested',
-        assembly_status: 'On Hold - Parts Requested',
+        jobStatus: 'Replacement Hold',
+        status: 'Replacement Hold',
+        assembly_status: 'Replacement Hold',
         partHoldPreviousStatus: damageReport.previousStatus,
         part_hold_previous_status: damageReport.previousStatus,
         auditLogs: [
@@ -1584,7 +1508,19 @@ export const stateManager = {
       
       // Auto-insert chat comment
       addComment(jobId, `System: Replacement part requested [${partName}]. Status changed to On Hold. Notes: ${notes}`, order.assignedCarpenter || 'Carpenter');
-      
+
+      if (navigator.onLine && pb.authStore?.isValid) {
+        pb.collection('replacement_tickets').create({
+          order_id: order.orderId || jobId,
+          part_name: partName,
+          notes: notes || '',
+          status: 'Pending',
+          round: Number(order.replacementRound || 1),
+          photos: damagePhotos,
+          requested_by: order.assignedCarpenter || 'Carpenter',
+        }, { $autoCancel: false }).catch(() => {});
+      }
+
       return normalizeOrder(orders[orderIndex]);
     }
     return null;
@@ -1717,7 +1653,11 @@ export function mapRecordToOrder(r) {
     techAccessPin: r.tech_access_pin || r.techAccessPin || '',
     subCarpenterName: r.sub_carpenter_name || '',
     subCarpenterPhone: r.sub_carpenter_phone || '',
-    extraCharges: r.extra_charges || []
+    extraCharges: r.extra_charges || [],
+    version: Number(r.version || 0),
+    lat: r.lat !== undefined && r.lat !== null ? Number(r.lat) : null,
+    lng: r.lng !== undefined && r.lng !== null ? Number(r.lng) : null,
+    slotWindow: r.slot_window || ''
   });
 }
 
@@ -1852,6 +1792,12 @@ async function syncOrderToPocketBase(orderId, order) {
     let mergedAuditLogs = order.auditLogs || order.audit_logs || [];
 
     if (record) {
+      const serverVersion = Number(record.version || 0);
+      const localVersion = Number(order.version || 0);
+      if (serverVersion > 0 && localVersion > 0 && serverVersion > localVersion && order.forceSync !== true) {
+        throw new Error(`Order version conflict: expected ${localVersion}, found ${serverVersion}`);
+      }
+
       // Merge comments: sort chronologically and deduplicate
       const serverComments = record.comments || [];
       const seenComments = new Set();
@@ -1927,7 +1873,8 @@ async function syncOrderToPocketBase(orderId, order) {
       product_image_url: order.productImage || order.product_image_url || '',
       product_review_link: order.productReviewLink || order.product_review_link || '',
       seller_review_link: order.sellerReviewLink || order.seller_review_link || '',
-      assembly_status: order.jobStatus || order.assembly_status || 'Unassigned'
+      assembly_status: order.jobStatus || order.assembly_status || 'Unassigned',
+      version: Math.max(Number(record?.version || 0), Number(order.version || 0)) + 1
     };
 
     if (order.assignedCarpenter) {
@@ -2001,6 +1948,73 @@ async function syncOrderToPocketBase(orderId, order) {
       console.warn('JSON sync failed entirely.', err);
     }
 
+    // If base64 media exists, upload binary blobs to PocketBase `media_files` FileField via FormData
+    // and replace inline base64 strings with PocketBase file URLs.
+    if (updatedRecord && typeof FormData !== 'undefined') {
+      const beforeList = Array.isArray(order.photos?.before) ? order.photos.before : (order.photos?.before ? [order.photos.before] : []);
+      const afterList = Array.isArray(order.photos?.after) ? order.photos.after : (order.photos?.after ? [order.photos.after] : []);
+      const damageList = Array.isArray(order.damagePhotos) ? order.damagePhotos : [];
+      const inlineEntries = [];
+
+      beforeList.forEach((v, i) => {
+        if (typeof v === 'string' && v.startsWith('data:image/')) {
+          inlineEntries.push({ group: 'before', index: i, blob: dataURLtoBlob(v), name: `${orderId}_before_${i}.jpg` });
+        }
+      });
+      afterList.forEach((v, i) => {
+        if (typeof v === 'string' && v.startsWith('data:image/')) {
+          inlineEntries.push({ group: 'after', index: i, blob: dataURLtoBlob(v), name: `${orderId}_after_${i}.jpg` });
+        }
+      });
+      if (typeof order.signature === 'string' && order.signature.startsWith('data:image/')) {
+        inlineEntries.push({ group: 'signature', index: 0, blob: dataURLtoBlob(order.signature), name: `${orderId}_signature.png` });
+      }
+      damageList.forEach((v, i) => {
+        if (typeof v === 'string' && v.startsWith('data:image/')) {
+          inlineEntries.push({ group: 'damage', index: i, blob: dataURLtoBlob(v), name: `${orderId}_damage_${i}.jpg` });
+        }
+      });
+
+      if (inlineEntries.length > 0) {
+        try {
+          const formData = new FormData();
+          inlineEntries.forEach((entry) => {
+            if (entry.blob) formData.append('media_files', entry.blob, entry.name);
+          });
+          const mediaRecord = await pb.collection('orders').update(updatedRecord.id, formData, { $autoCancel: false });
+          const uploadedNames = Array.isArray(mediaRecord?.media_files) ? mediaRecord.media_files : [];
+          if (uploadedNames.length > 0) {
+            const recentNames = uploadedNames.slice(-inlineEntries.length);
+            const nextBefore = [...beforeList];
+            const nextAfter = [...afterList];
+            const nextDamage = [...damageList];
+            let nextSig = order.signature || null;
+
+            inlineEntries.forEach((entry, idx) => {
+              const fileName = recentNames[idx];
+              if (!fileName) return;
+              const fileUrl = pb.files.getURL(mediaRecord, fileName);
+              if (entry.group === 'before') nextBefore[entry.index] = fileUrl;
+              else if (entry.group === 'after') nextAfter[entry.index] = fileUrl;
+              else if (entry.group === 'signature') nextSig = fileUrl;
+              else if (entry.group === 'damage') nextDamage[entry.index] = fileUrl;
+            });
+
+            updatedRecord = await pb.collection('orders').update(updatedRecord.id, {
+              photos: {
+                before: nextBefore.length > 0 ? nextBefore : null,
+                after: nextAfter.length > 0 ? nextAfter : null,
+              },
+              signature: nextSig,
+              ...(order.damageReport ? { damage_report: { ...order.damageReport, damagePhotos: nextDamage } } : {}),
+            }, { $autoCancel: false });
+          }
+        } catch (mediaErr) {
+          console.warn('[PocketBase] Binary media_files upload skipped; retained JSON media:', mediaErr?.message || mediaErr);
+        }
+      }
+    }
+
     // If upload succeeded, strip heavy base64 blobs from localStorage — data is now on PocketBase
     if (updatedRecord) {
       const localOrders = getOrders();
@@ -2013,6 +2027,7 @@ async function syncOrderToPocketBase(orderId, order) {
 
         localOrders[idx] = {
           ...compactLocal,
+          version: Number(updatedRecord.version || local.version || 0),
           comments: mergedComments,
           auditLogs: mergedAuditLogs,
           audit_logs: mergedAuditLogs,
@@ -2025,6 +2040,10 @@ async function syncOrderToPocketBase(orderId, order) {
     console.error('Failed to sync order to PocketBase:', err);
     if (err.response) {
       console.error('PocketBase Validation Error Details:', JSON.stringify(err.response, null, 2));
+    }
+    if (isSyncConflict(err)) {
+      queueSyncOperation('upsert_order', { ...order, orderId });
+      throw err;
     }
   }
 }
@@ -2411,6 +2430,50 @@ export function getSyncStatus() {
   }
 }
 
+export function getSyncQueueItems() {
+  try {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.SYNC_QUEUE) || '[]');
+  } catch {
+    return [];
+  }
+}
+
+export function retrySyncCommand(idempotencyKey) {
+  try {
+    const queue = getSyncQueueItems();
+    const nextQueue = queue.map(item => (
+      item.idempotencyKey === idempotencyKey
+        ? {
+          ...item,
+          status: 'pending',
+          retries: 0,
+          data: item.data ? { ...item.data, forceSync: true } : item.data,
+        }
+        : item
+    ));
+    localStorage.setItem(STORAGE_KEYS.SYNC_QUEUE, JSON.stringify(nextQueue));
+    offlineQueueStorage.replace(nextQueue).catch(() => {});
+    processSyncQueue();
+    window.dispatchEvent(new Event('fsa_storage_update'));
+    return nextQueue;
+  } catch {
+    return [];
+  }
+}
+
+export function discardSyncCommand(idempotencyKey) {
+  try {
+    const queue = getSyncQueueItems();
+    const nextQueue = queue.filter(item => item.idempotencyKey !== idempotencyKey);
+    localStorage.setItem(STORAGE_KEYS.SYNC_QUEUE, JSON.stringify(nextQueue));
+    offlineQueueStorage.replace(nextQueue).catch(() => {});
+    window.dispatchEvent(new Event('fsa_storage_update'));
+    return nextQueue;
+  } catch {
+    return [];
+  }
+}
+
 // Retry queue when coming back online
 window.addEventListener('online', () => {
   processSyncQueue();
@@ -2526,12 +2589,7 @@ export function checkSlaBreaches() {
   return breachCount;
 }
 
-function setupSlaMonitor() {
-  // Run immediately on boot
-  setTimeout(() => checkSlaBreaches(), 2000);
-  // Then check every 60 seconds
-  setInterval(() => checkSlaBreaches(), 60 * 1000);
-}
+// SLA checks are executed server-side via scripts/slaEscalator.js to prevent duplicate webhooks.
 
 // ─────────────────────────────────────────────
 // Normalise phone number to last 10 digits for resilient matching (ignoring country codes, dashes, spaces)
@@ -2845,7 +2903,6 @@ setTimeout(() => {
     }
   })();
   setupPocketBaseRealtime();
-  setupSlaMonitor();
   processSyncQueue();
 }, 1000);
 
@@ -2856,7 +2913,7 @@ export const fsaQueries = {
       queryKey: ['orders', page, perPage, filter],
       queryFn: async () => {
         // Request only lightweight fields to avoid downloading massive base64 strings in older records
-        const fields = 'id,created,updated,order_id,platform,customer_name,customer_phone,customer_address,city,state,pincode,status,payment_status,payment_type,assembly_payout,delivery_status,delivery_date,promise_date,checklist,comments,audit_logs,extra_charges,damage_report,assigned_carpenter,assigned_carpenter_name,archived,is_archived,otp,otp_sent,otp_verified,tech_access_pin,sub_carpenter_name,sub_carpenter_phone,product_sku,assigned_date,assembly_amount,customer_number,payment_source,product_image_url,product_review_link,seller_review_link,assembly_status,expand.assigned_carpenter.name,expand.assigned_carpenter.username';
+        const fields = 'id,created,updated,order_id,platform,customer_name,customer_phone,customer_address,city,state,pincode,status,payment_status,payment_type,assembly_payout,delivery_status,delivery_date,promise_date,checklist,comments,audit_logs,extra_charges,damage_report,assigned_carpenter,assigned_carpenter_name,archived,is_archived,otp_sent,otp_verified,tech_access_pin,sub_carpenter_name,sub_carpenter_phone,product_sku,assigned_date,assembly_amount,customer_number,payment_source,product_image_url,product_review_link,seller_review_link,assembly_status,version,lat,lng,slot_window,expand.assigned_carpenter.name,expand.assigned_carpenter.username';
         return await pb.collection('orders').getList(page, perPage, { filter, sort: '-created', expand: 'assigned_carpenter', fields });
       }
     }),
@@ -2938,5 +2995,125 @@ export const fsaQueries = {
     })
   }
 };
+
+export async function sendOrderOtp(orderId) {
+  if (navigator.onLine && pb.authStore?.isValid) {
+    try {
+      const res = await pb.send('/api/timberflow/otp/send', {
+        method: 'POST',
+        body: { orderId },
+      });
+      if (res?.sent) {
+        updateOrder(orderId, { otpSent: true });
+        return { sent: true, source: 'server', maskedPhone: res.maskedPhone };
+      }
+    } catch {
+      // Fall back to local/webhook OTP flow if hook is unavailable
+    }
+  }
+  const updated = updateOrder(orderId, { otpSent: true });
+  return { sent: true, source: 'local', order: updated };
+}
+
+export async function verifyOrderOtp(orderId, code) {
+  const provided = String(code || '').trim();
+  if (!provided) return { verified: false, error: 'Please enter the 4-digit OTP.' };
+
+  if (navigator.onLine && pb.authStore?.isValid) {
+    try {
+      const res = await pb.send('/api/timberflow/otp/verify', {
+        method: 'POST',
+        body: { orderId, otp: provided },
+      });
+      if (res?.verified) {
+        const updated = updateOrder(orderId, { otpVerified: true });
+        return { verified: true, source: 'server', order: updated };
+      }
+    } catch (err) {
+      if (err?.status === 400) {
+        return { verified: false, error: err?.response?.error || 'Incorrect verification code. Please check details.' };
+      }
+      // Fall back to local check if hook endpoint is not deployed
+    }
+  }
+
+  const currentJob = stateManager.getJobById(orderId);
+  if (currentJob && provided === String(currentJob.otp || '').trim()) {
+    const updated = updateOrder(orderId, { otpVerified: true });
+    return { verified: true, source: 'local', order: updated };
+  }
+  return { verified: false, error: 'Incorrect verification code. Please check details.' };
+}
+
+export async function fetchPublicOrderTracking(orderId) {
+  if (!orderId || !navigator.onLine) return null;
+  try {
+    return await pb.send(`/api/timberflow/track/${encodeURIComponent(orderId)}`, { method: 'GET', $autoCancel: false });
+  } catch {
+    return null;
+  }
+}
+
+export function recordPayoutLedgerEntry({
+  orderId,
+  technicianId = '',
+  entryType = 'Payout',
+  amount = 0,
+  reason = '',
+  settlementReference = '',
+} = {}) {
+  if (!orderId || !navigator.onLine || !pb.authStore?.isValid) return Promise.resolve(null);
+  return pb.collection('payout_ledger').create({
+    order_id: orderId,
+    technician_id: technicianId,
+    entry_type: entryType,
+    amount: Number(amount || 0),
+    reason,
+    settlement_reference: settlementReference,
+  }, { $autoCancel: false }).catch(() => null);
+}
+
+export function recordExpenseClaim({
+  orderId,
+  claimType = 'Other',
+  amount = 0,
+  notes = '',
+  status = 'Pending Approval',
+  paidBy = 'Company',
+  requestedBy = '',
+  resolvedBy = '',
+  ledgerEntryId = '',
+} = {}) {
+  if (!orderId || !navigator.onLine || !pb.authStore?.isValid) return Promise.resolve(null);
+  return pb.collection('expense_claims').create({
+    order_id: orderId,
+    claim_type: claimType,
+    amount: Number(amount || 0),
+    notes,
+    status,
+    paid_by: paidBy,
+    customer_approved: paidBy === 'Customer',
+    requested_by: requestedBy,
+    resolved_by: resolvedBy,
+    ledger_entry_id: ledgerEntryId,
+  }, { $autoCancel: false }).catch(() => null);
+}
+
+export async function fetchDirectJobWithPin(jobId, pin) {
+  if (!jobId || !pin || !navigator.onLine) return null;
+  try {
+    const res = await pb.send('/api/timberflow/direct-job', {
+      method: 'POST',
+      body: { jobId, pin },
+      $autoCancel: false,
+    });
+    return res ? normalizeOrder(res) : null;
+  } catch (err) {
+    if (err?.status === 403) {
+      return { unauthorized: true };
+    }
+    return null;
+  }
+}
 
 // --- STUBS FOR MISSING FUNCTIONS (Production Readiness Cleanup) ---

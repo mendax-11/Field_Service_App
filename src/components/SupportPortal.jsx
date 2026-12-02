@@ -11,7 +11,9 @@ export default function SupportPortal({ refreshTrigger, onRefresh }) {
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [newComment, setNewComment] = useState('');
-  const { data: ordersData = { items: [] }, refetch: refetchOrders } = useQuery(fsaQueries.orders.all(1, 500));
+  const { data: ordersData = { items: [] }, refetch: refetchOrders } = useQuery(
+    fsaQueries.orders.search(1, 50, { search: searchTerm.trim(), includeArchived: true })
+  );
   const orders = (ordersData.items || []).map(normalizeOrder);
   const loadData = () => {
     refetchOrders();
