@@ -12,7 +12,7 @@ import {
   AlertTriangle,
   LogOut
 } from 'lucide-react';
-import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, addNotification, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
+import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
 import { persistInstallationCommand } from '../services/operationalCommands';
 import { useQuery } from '@tanstack/react-query';
 import { getTranslation } from '../utils/translations';
@@ -287,7 +287,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       const deliveryStatus = webhookResult?.sent
         ? 'Automatic webhook sent.'
         : (webhookResult?.queued ? 'Webhook failed and was queued. Use WhatsApp/SMS fallback below.' : 'Webhook is not configured. Use WhatsApp/SMS fallback below.');
-      addNotification(`Transit customer message for ${currentJob.orderId || currentJob.id}: ${deliveryStatus}`, '', 'System');
+      console.info(`[Transit] ${currentJob.orderId || currentJob.id}: ${deliveryStatus}`);
       setSmsNotification(prev => prev ? { ...prev, deliveryStatus } : prev);
     });
 
@@ -705,7 +705,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       const deliveryStatus = webhookResult?.sent
         ? 'Automatic webhook sent.'
         : (webhookResult?.queued ? 'Webhook failed and was queued for admin retry.' : 'Webhook is not configured. Ask dispatcher/admin to send the OTP.');
-      addNotification(`OTP customer message for ${updatedJob.orderId || updatedJob.id}: ${deliveryStatus}`, '', 'System');
+      console.info(`[OTP] ${updatedJob.orderId || updatedJob.id}: ${deliveryStatus}`);
       setSmsNotification(prev => prev ? { ...prev, deliveryStatus } : prev);
     });
   };

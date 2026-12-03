@@ -8,7 +8,7 @@ import {
 } from 'lucide-react';
 import { 
   getUserRole, setUserRole, hasRole, hasPermission,
-  saveOrders, addNotification, updateOrder, addOrder, checkSlaBreaches,
+  saveOrders, showToast, updateOrder, addOrder, checkSlaBreaches,
   getN8nConfig, saveN8nConfig, getNotifications, autoAllocateOrdersServer, clearNotifications,
   exportOrdersCSV, pb, resetState, fsaQueries, normalizeOrder, stateManager, isActiveOrder, getSyncStatus, buildPayoutCommand,
   recordExpenseClaim, recordPayoutLedgerEntry
@@ -236,6 +236,21 @@ export default function AdminPortal() {
   const [role, setRole] = useState('Super Admin');
   const [notifications, setNotifications] = useState([]);
   const [showNotifDropdown, setShowNotifDropdown] = useState(false);
+  const [adminToast, setAdminToast] = useState(null);
+  useEffect(() => {
+    let timer = null;
+    const handleToast = (e) => {
+      if (!e?.detail?.text) return;
+      setAdminToast({ text: e.detail.text, type: e.detail.type || 'info' });
+      if (timer) clearTimeout(timer);
+      timer = setTimeout(() => setAdminToast(null), 3500);
+    };
+    window.addEventListener('fsa_toast', handleToast);
+    return () => {
+      window.removeEventListener('fsa_toast', handleToast);
+      if (timer) clearTimeout(timer);
+    };
+  }, []);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
   const [showArchivedPayouts, setShowArchivedPayouts] = useState(false);
   const [selectedPayoutOrderIds, setSelectedPayoutOrderIds] = useState([]);
@@ -384,7 +399,7 @@ export default function AdminPortal() {
     });
     
     if (newOrder) {
-      addNotification(`New manual order ${newOrder.orderId} created for ${customerName}.`, 'admin@service.com', 'Admin');
+      showToast(`New manual order ${newOrder.orderId} created for ${customerName}.`, 'success');
       setShowCreateModal(false);
       setJobForm({
         orderId: '',
@@ -1018,7 +1033,7 @@ export default function AdminPortal() {
         ];
         const changedOrders = [...ordersToImport, ...ordersToUpdate];
         saveOrders(mergedOrders, changedOrders);
-        addNotification(`CSV processed: imported ${ordersToImport.length}, updated ${ordersToUpdate.length}. Platform: ${detectedPlatform}.`);
+        showToast(`CSV processed: imported ${ordersToImport.length}, updated ${ordersToUpdate.length}. Platform: ${detectedPlatform}.`, 'success');
         setCsvText('');
         queryClient.invalidateQueries({ queryKey: ['orders'] });
         triggerRefresh();
@@ -1198,7 +1213,7 @@ export default function AdminPortal() {
     queryClient.invalidateQueries({ queryKey: ['orders'] });
 
     const totalAmount = pendingJobs.reduce((sum, job) => sum + Number(job.payout || 0), 0);
-    addNotification(`Payout: Cleared ₹${totalAmount} outstanding payout for ${notificationLabel} (${pendingJobs.length} order${pendingJobs.length === 1 ? '' : 's'}).`);
+    showToast(`Payout: Cleared ₹${totalAmount} outstanding payout for ${notificationLabel} (${pendingJobs.length} order${pendingJobs.length === 1 ? '' : 's'}).`, 'success');
     triggerRefresh();
   };
 
@@ -1483,7 +1498,7 @@ export default function AdminPortal() {
     }
 
     saveOrders(updatedOrders, changedOrder);
-    addNotification(`Expense Claim: ${resolution} ₹${targetClaim.amount} for order ${orderId}.`);
+    showToast(`Expense Claim: ${resolution} ₹${targetClaim.amount} for order ${orderId}.`, resolution === 'Approved' ? 'success' : 'info');
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     triggerRefresh();
     alert(`Expense claim ${resolution.toLowerCase()} successfully.`);
@@ -1564,7 +1579,7 @@ export default function AdminPortal() {
     }
 
     saveOrders(updatedOrders, changedOrders);
-    addNotification(`Expense Claims: Cleared ${clearedCount} closed-order claim${clearedCount === 1 ? '' : 's'}.`);
+    showToast(`Expense Claims: Cleared ${clearedCount} closed-order claim${clearedCount === 1 ? '' : 's'}.`, 'info');
     queryClient.invalidateQueries({ queryKey: ['orders'] });
     triggerRefresh();
     alert(`Cleared ${clearedCount} closed-order expense claim${clearedCount === 1 ? '' : 's'}.`);
@@ -1583,6 +1598,24 @@ export default function AdminPortal() {
 
   return (
     <div className="admin-portal-wrapper">
+      {adminToast && (
+        <div style={{
+          position: 'fixed',
+          top: '16px',
+          right: '16px',
+          zIndex: 9999,
+          padding: '10px 16px',
+          borderRadius: '10px',
+          fontSize: '0.82rem',
+          fontWeight: 600,
+          boxShadow: '0 10px 25px rgba(0,0,0,0.35)',
+          background: adminToast.type === 'warning' ? '#78350f' : adminToast.type === 'success' ? '#064e3b' : '#1e293b',
+          border: `1px solid ${adminToast.type === 'warning' ? '#f59e0b' : adminToast.type === 'success' ? '#10b981' : '#3b82f6'}`,
+          color: '#f8fafc',
+        }}>
+          {adminToast.text}
+        </div>
+      )}
       {/* Header Bar */}
       <header className="portal-header">
         <div className="header-logo-area">
@@ -1617,7 +1650,7 @@ export default function AdminPortal() {
             {showNotifDropdown && (
               <div className="notification-dropdown">
                 <div className="dropdown-header">
-                  <h4>Recent System Activity</h4>
+                  <h4>Actionable Alerts</h4>
                   {notifications.length > 0 && (
                     <button onClick={handleClearNotification} className="clear-all-btn">
                       Clear All
@@ -2236,7 +2269,7 @@ export default function AdminPortal() {
                       </button>
                       <button
                         type="button"
-                        onClick={() => { const n = exportOrdersCSV(); addNotification(`Exported ${n} orders to CSV.`, '', 'Admin'); }}
+                        onClick={() => { const n = exportOrdersCSV(); showToast(`Exported ${n} orders to CSV.`, 'success'); }}
                         className="import-submit-btn"
                         title="Download all current orders as a CSV file for editing and re-import"
                         style={{ flex: 1, margin: 0, minWidth: '120px', backgroundColor: 'transparent', border: '1px solid var(--color-success)', color: 'var(--color-success)' }}

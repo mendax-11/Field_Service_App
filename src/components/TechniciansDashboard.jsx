@@ -10,7 +10,7 @@ import {
   replaceCarpenterPincodes, clearCarpenterPincodes,
   exportCarpentersCSV, getActiveWorkload, MAX_ACTIVE_JOBS,
   fsaQueries, normalizeOrder, getCarpenters, isActiveOrder,
-  addCarpenter, updateCarpenter, deleteCarpenter, addNotification
+  addCarpenter, updateCarpenter, deleteCarpenter, showToast
 } from '../utils/stateManager';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
@@ -50,7 +50,7 @@ function PincodeManager({ carp, onRefresh }) {
     }
     const success = addCarpenterPincode(carp.id, val);
     if (success) {
-      addNotification(`Pincode ${val} added to ${carp.name}'s areas.`, '', 'Admin');
+      showToast(`Pincode ${val} added to ${carp.name}'s areas.`, 'success');
       setSinglePin('');
       onRefresh();
     } else {
@@ -66,7 +66,7 @@ function PincodeManager({ carp, onRefresh }) {
   const handleClearAll = () => {
     if (!window.confirm(`Remove ALL ${totalCount} pincodes from ${carp.name}? This cannot be undone.`)) return;
     clearCarpenterPincodes(carp.id);
-    addNotification(`All pincodes cleared for ${carp.name}.`, '', 'Admin');
+    showToast(`All pincodes cleared for ${carp.name}.`, 'info');
     onRefresh();
   };
 
@@ -83,7 +83,7 @@ function PincodeManager({ carp, onRefresh }) {
       return;
     }
     const count = replaceCarpenterPincodes(carp.id, lines);
-    addNotification(`Replaced pincodes for ${carp.name} — ${count} pincodes loaded.`, '', 'Admin');
+    showToast(`Replaced pincodes for ${carp.name} — ${count} pincodes loaded.`, 'success');
     setShowReplace(false);
     setReplaceText('');
     setReplaceLoading(false);
@@ -409,7 +409,7 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
         }
       }
 
-      addNotification(`Imported ${importedCount} new, updated ${updatedCount} technicians (skipped: ${skippedCount}).`, '', 'Admin');
+      showToast(`Imported ${importedCount} new, updated ${updatedCount} technicians (skipped: ${skippedCount}).`, 'success');
       setCsvText('');
       setShowImporter(false);
       loadData();
@@ -423,7 +423,7 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
   // ── Export ───────────────────────────────────────────────────────────────────
   const handleExport = () => {
     const count = exportCarpentersCSV();
-    addNotification(`Exported ${count} technicians to CSV.`, '', 'Admin');
+    showToast(`Exported ${count} technicians to CSV.`, 'success');
   };
 
   // ── Add/Edit Modal ───────────────────────────────────────────────────────────
@@ -453,7 +453,7 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
     if (window.confirm(`Delete technician "${carpName}"? This cannot be undone.`)) {
       const success = deleteCarpenter(carpId);
       if (success) {
-        addNotification(`Technician ${carpName} deleted.`, '', 'Admin');
+        showToast(`Technician ${carpName} deleted.`, 'info');
         loadData();
         if (onRefresh) onRefresh();
       }
@@ -487,10 +487,10 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
     if (editingCarpenter) {
       updateCarpenter(editingCarpenter.id, { name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore), lat: parsedLat, lng: parsedLng, upiId: cleanUpiId, upi_id: cleanUpiId });
       if (pincodes.trim()) addCarpenterPincodes(editingCarpenter.id, pincodes.split(/[\n,;|]+/).map(p => p.trim()).filter(Boolean));
-      addNotification(`Technician ${name} updated.`, '', 'Admin');
+      showToast(`Technician ${name} updated.`, 'success');
     } else {
       addCarpenter({ name: name.trim(), phone: phoneTrimmed, email: generatedEmail, rank, maxActiveJobs: Number(maxActiveJobs), qualityScore: Number(qualityScore), lat: parsedLat, lng: parsedLng, upiId: cleanUpiId, upi_id: cleanUpiId, pincodes: pincodes.split(/[,;\n|]+/).map(p => p.trim()).filter(p => p && /^[a-zA-Z0-9-]+$/.test(p)) });
-      addNotification(`New technician ${name} created.`, '', 'Admin');
+      showToast(`New technician ${name} created.`, 'success');
     }
 
     setShowAddEditModal(false);

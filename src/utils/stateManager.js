@@ -717,7 +717,7 @@ export const deleteOrder = (orderId) => {
     } catch (e) {}
   })();
 
-  addNotification(`Order ${orderId} has been deleted.`);
+  showToast(`Order ${orderId} has been deleted.`, 'info');
 };
 
 export const addOrder = (orderObj) => {
@@ -1272,6 +1272,12 @@ export const saveNotifications = (notifications) => {
   window.dispatchEvent(new Event('fsa_storage_update'));
 };
 
+export const showToast = (text, type = 'info') => {
+  if (typeof window !== 'undefined' && typeof CustomEvent !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('fsa_toast', { detail: { text, type } }));
+  }
+};
+
 export const addNotification = (text, recipientEmail = '', recipientRole = '') => {
   const notifications = getNotifications();
   const newNotif = {
@@ -1309,9 +1315,8 @@ export const addComment = (orderId, commentText, author) => {
     });
 
     saveOrders(orders, order);
-    // Only notify for real human-authored messages — skip System logs and mock Dispatcher auto-replies
     if (author !== 'System' && author !== 'Dispatcher') {
-      addNotification(`New comment on order ${orderId} by ${author}.`, 'admin@service.com', 'Admin');
+      showToast(`New comment on order ${orderId} by ${author}.`, 'info');
     }
     return order;
   }
@@ -1381,7 +1386,7 @@ export const autoAllocateOrders = () => {
       });
     });
 
-    addNotification(`Auto-Allocation complete. Assigned ${allocatedCount} jobs to carpenters.`, 'admin@service.com', 'Admin');
+    showToast(`Auto-Allocation complete. Assigned ${allocatedCount} jobs to carpenters.`, 'success');
   } else if (uncoveredCount > 0) {
     saveOrdersLocalOnly(updatedOrders);
     addNotification(`${uncoveredCount} order(s) remain unassigned due to missing technician pincode coverage.`, 'admin@service.com', 'Admin');
@@ -2334,7 +2339,7 @@ export async function syncSettingsFromPocketBase() {
 export async function triggerN8nWebhook(event, data) {
   const config = getN8nConfig();
   if (!config.enabled || !config.webhookUrl) {
-    addNotification(`Customer message skipped for '${event}': n8n webhook is not configured.`, '', 'System');
+    console.debug(`[n8n] Customer message skipped for '${event}': webhook is not configured.`);
     return { sent: false, skipped: true, queued: false };
   }
 
@@ -2357,8 +2362,7 @@ export async function triggerN8nWebhook(event, data) {
       throw new Error(`Server status ${response.status}`);
     }
     
-    // Log success in dashboard notifications
-    addNotification(`n8n Webhook: Fired '${event}' successfully.`, '', 'System');
+    console.debug(`[n8n] Fired '${event}' successfully.`);
     return { sent: true, skipped: false, queued: false };
   } catch (err) {
     console.error(`n8n Webhook error for event '${event}':`, err);
@@ -2480,11 +2484,11 @@ export function discardSyncCommand(idempotencyKey) {
 // Retry queue when coming back online
 window.addEventListener('online', () => {
   processSyncQueue();
-  addNotification('Connection restored. Syncing pending operations to server...', '', 'Admin');
+  showToast('Connection restored. Syncing pending operations...', 'success');
 });
 
 window.addEventListener('offline', () => {
-  addNotification('You are offline. Changes will be saved locally and synced when reconnected.', '', 'Admin');
+  showToast('You are offline. Changes will be saved locally.', 'warning');
 });
 
 // ─────────────────────────────────────────────
