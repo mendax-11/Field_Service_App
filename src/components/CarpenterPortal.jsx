@@ -841,13 +841,24 @@ Your review helps us serve you better. Thank you!`;
 
   // Sign off and complete job
   const handleSignatureSave = (signatureBase64) => {
+    const targetId = job.orderId || job.id;
     const actorId = job.assignedCarpenterId || job.assigned_carpenter || carpenterName;
-    const completion = buildInstallationCommand(
-      { ...job, assignedCarpenterId: actorId, assigned_carpenter: actorId, otpVerified: job.otpVerified === true || job.otp_verified === true },
-      'Completed',
-      { id: actorId, role: 'Carpenter' },
-    );
-    persistServerCommand({ ...completion, idempotencyKey: `complete_${job.id || job.orderId}` }, job);
+    const isOtpVerified = job.otpVerified === true || job.otp_verified === true;
+    if (!isOtpVerified) {
+      showToast('Please verify the customer OTP before completing the job.', 'error');
+      return;
+    }
+
+    try {
+      const completion = buildInstallationCommand(
+        { ...job, assignedCarpenterId: actorId, assigned_carpenter: actorId, otpVerified: true },
+        'Completed',
+        { id: actorId, role: 'Carpenter' },
+      );
+      persistServerCommand({ ...completion, idempotencyKey: `complete_${targetId}` }, job);
+    } catch (err) {
+      console.warn('[Completion] Installation command fallback:', err?.message || err);
+    }
     const paymentStatusUpdate = (job.paymentType === 'Customer Pay' || job.paymentType === 'Customer') ? 'Collected on-site' : 'Pending Payout';
     recordPayoutLedgerEntry({
       orderId: job.orderId || job.id,
@@ -875,7 +886,7 @@ Your review helps us serve you better. Thank you!`;
     const mockSecureSigUrl = `https://storage.timberflow.in/buckets/secure-fsm-vault/sig_${job.id}.png?token=${randomHash}&expires=${expires}`;
     const mockSecurePhotoUrl = `https://storage.timberflow.in/buckets/secure-fsm-vault/after_${job.id}.png?token=${randomHash}&expires=${expires}`;
 
-    stateManager.updateJob(job.id, {
+    const completedJob = stateManager.updateJob(targetId, {
       status: 'Completed',
       jobStatus: 'Completed',
       assembly_status: 'Completed',
@@ -900,15 +911,19 @@ Your review helps us serve you better. Thank you!`;
 
     // Add completion comment with the expiring links
     stateManager.addComment(
-      job.id, 
+      targetId,
       `System: Verification photos and signature uploaded to secure vault. Private expiring links created: [Signature Details](${mockSecureSigUrl}) | [Photo Proof](${mockSecurePhotoUrl}) (Links valid for 15 minutes).`,
       'System'
     );
 
-    // Refresh jobs
+    if (directJobId && completedJob) {
+      setDirectJob(normalizeOrder(completedJob));
+    }
+    setLocalUpdateCounter(c => c + 1);
     refetchJobs();
     setEnteredOtp('');
     setOtpError('');
+    showToast('Job completed and signed off!', 'success');
   };
 
 

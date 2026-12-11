@@ -25,6 +25,10 @@ test('allows completion after customer verification', () => {
     validateInstallationTransition('Awaiting Verification', 'Completed', { otpVerified: true }),
     true,
   );
+  assert.equal(
+    validateInstallationTransition('In Progress', 'Completed', { otpVerified: true }),
+    true,
+  );
 });
 
 test('restricts technician actions to the assigned technician', () => {

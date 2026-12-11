@@ -24,7 +24,7 @@ const TRANSITIONS = {
   Assigned: ['Accepted', 'Rejected', 'Replacement Hold', 'Cancelled'],
   Accepted: ['In Progress', 'Rejected', 'Replacement Hold', 'Cancelled'],
   Rejected: ['Assigned', 'Cancelled'],
-  'In Progress': ['Awaiting Verification', 'Replacement Hold', 'Cancelled'],
+  'In Progress': ['Awaiting Verification', 'Completed', 'Replacement Hold', 'Cancelled'],
   'Awaiting Verification': ['Completed', 'Replacement Hold'],
   'Replacement Hold': ['Assigned', 'In Progress', 'Cancelled'],
   Completed: [],
