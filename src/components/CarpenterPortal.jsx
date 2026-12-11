@@ -247,25 +247,30 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
 
 
   const handleStartTransit = async (jobId) => {
-    const currentJob = jobs.find(j => (j.id || j.orderId) === jobId);
+    const currentJob = findJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) return;
 
+    const targetId = currentJob.orderId || currentJob.id || jobId;
     const actorId = currentJob.assignedCarpenterId || currentJob.assigned_carpenter || carpenterName;
     const commandJob = {
       ...currentJob,
       assignedCarpenterId: actorId,
       assigned_carpenter: actorId,
     };
-    if (currentJob.status === 'Assigned' || currentJob.jobStatus === 'Assigned') {
-      const acceptance = buildInstallationCommand(commandJob, 'Accepted', { id: actorId, role: 'Carpenter' });
-      await persistServerCommand({ ...acceptance, idempotencyKey: `accept_${jobId}` }, commandJob);
-      commandJob.status = 'Accepted';
-      commandJob.jobStatus = 'Accepted';
+    try {
+      if (currentJob.status === 'Assigned' || currentJob.jobStatus === 'Assigned') {
+        const acceptance = buildInstallationCommand(commandJob, 'Accepted', { id: actorId, role: 'Carpenter' });
+        await persistServerCommand({ ...acceptance, idempotencyKey: `accept_${targetId}` }, commandJob);
+        commandJob.status = 'Accepted';
+        commandJob.jobStatus = 'Accepted';
+      }
+      const transit = buildInstallationCommand(commandJob, 'In Progress', { id: actorId, role: 'Carpenter' });
+      await persistServerCommand({ ...transit, idempotencyKey: `transit_${targetId}` }, commandJob);
+    } catch (err) {
+      console.warn('[Transit] Server command skipped/queued:', err?.message || err);
     }
-    const transit = buildInstallationCommand(commandJob, 'In Progress', { id: actorId, role: 'Carpenter' });
-    await persistServerCommand({ ...transit, idempotencyKey: `transit_${jobId}` }, commandJob);
 
-    stateManager.updateJob(jobId, {
+    const updatedJob = stateManager.updateJob(targetId, {
       status: 'In Progress',
       jobStatus: 'In Progress',
       skipWebhook: true,
@@ -279,6 +284,11 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
         }
       ]
     });
+    if (directJobId && updatedJob) {
+      setDirectJob(normalizeOrder(updatedJob));
+    }
+    setLocalUpdateCounter(c => c + 1);
+    refetchJobs();
     
     const trackLink = `${window.location.origin}${window.location.pathname}?track=${jobId}`;
     const msg = `Hi ${currentJob.customerName}, your TimberFlow technician ${carpenterName} is on the way. ETA: 25 mins. Live tracking: ${trackLink}`;
@@ -676,13 +686,15 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
 
   // Trigger Send OTP
   const handleSendOtp = async (jobId) => {
-    const currentJob = stateManager.getJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
+    const currentJob = stateManager.getJobById(jobId) || findJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) return;
     const otpResult = await sendOrderOtp(jobId);
-    const updatedJob = otpResult?.order || stateManager.getJobById(jobId) || currentJob;
+    const updatedJob = otpResult?.order || stateManager.getJobById(jobId) || { ...currentJob, otpSent: true };
     if (directJobId && matchesJobId(updatedJob, directJobId)) {
       setDirectJob(normalizeOrder(updatedJob));
     }
+    setLocalUpdateCounter(c => c + 1);
+    refetchJobs();
     setResendCooldown(60);
     const rawPhone = updatedJob.customerPhone || updatedJob.customer_phone || updatedJob.customer_number || '';
 
@@ -724,6 +736,8 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       }
       setOtpError('');
       setSmsNotification(null); // Clear notification once verified
+      setLocalUpdateCounter(c => c + 1);
+      refetchJobs();
     } else {
       setOtpError(result.error || "Incorrect verification code. Please check details.");
     }
@@ -1011,7 +1025,7 @@ Your review helps us serve you better. Thank you!`;
 
   // Detail validation check for unlocking OTP send
   const jobChecklist = job && Array.isArray(job.checklist) ? job.checklist : [];
-  const isChecklistFinished = jobChecklist.length > 0 && jobChecklist.every(item => item.checked);
+  const isChecklistFinished = jobChecklist.length === 0 || jobChecklist.every(item => item.checked);
   const isBeforeUploaded = job ? !!(job.photos?.before) : false;
   const isAfterUploaded = job ? !!(job.photos?.after) : false;
   const isReadyToComplete = isChecklistFinished && isBeforeUploaded && isAfterUploaded;
@@ -1099,6 +1113,15 @@ Your review helps us serve you better. Thank you!`;
                 Sync: {syncStatus.pending} pending{syncStatus.failed ? `, ${syncStatus.failed} failed` : ''}{syncStatus.conflicts ? `, ${syncStatus.conflicts} conflict` : ''}
               </button>
             )}
+            <button
+              type="button"
+              onClick={() => { setShowTutorial(true); setTutorialStep(0); }}
+              className="btn-icon"
+              aria-label="Open technician field guide"
+              title="Technician Field Guide"
+            >
+              <HelpCircle size={18} />
+            </button>
             <button
               type="button"
               onClick={() => setShowSettingsSheet(true)}
@@ -1563,11 +1586,10 @@ Your review helps us serve you better. Thank you!`;
         )}
 
         <TutorialOverlay 
-          showTutorial={showTutorial && !selectedJobId && !directJobId}
+          showTutorial={showTutorial && !directJobId}
           setShowTutorial={setShowTutorial}
           tutorialStep={tutorialStep}
           setTutorialStep={setTutorialStep}
-          appLang={appLang}
         />
 
         {showSettingsSheet && (

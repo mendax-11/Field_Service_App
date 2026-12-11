@@ -31,7 +31,7 @@ export default function CarpenterJobDetail({
   const [lightboxImage, setLightboxImage] = useState(null);
   const checklist = Array.isArray(job.checklist) ? job.checklist : [];
   const isChecklistVisible = job.status !== 'Completed' && checklist.length > 0;
-  const isChecklistFinished = checklist.length > 0 && checklist.every((i) => i.checked);
+  const isChecklistFinished = checklist.length === 0 || checklist.every((i) => i.checked);
   
   const beforePhotos = (job.photos && Array.isArray(job.photos.before)) ? job.photos.before : (job.photos && job.photos.before ? [job.photos.before] : []);
   const afterPhotos = (job.photos && Array.isArray(job.photos.after)) ? job.photos.after : (job.photos && job.photos.after ? [job.photos.after] : []);
@@ -807,7 +807,7 @@ export default function CarpenterJobDetail({
       )}
 
       {/* Complete Job Sign-off Section */}
-      {job.status === 'In Progress' && (
+      {(job.status === 'In Progress' || job.status === 'Awaiting Verification' || (job.otpSent && job.status !== 'Completed' && job.status !== 'Cancelled')) && (
         <div className="completion-flow-card">
           <h4 className="completion-step-title">
             <Smartphone size={15} style={{ display: 'inline', marginRight: '6px', verticalAlign: 'text-bottom' }} />
@@ -875,12 +875,12 @@ export default function CarpenterJobDetail({
           )}
 
           {/* Locked message if requirements are not met */}
-          {!isReadyToComplete ? (
-            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', backgroundColor: 'var(--bg-input)', padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color)' }}>
-              <p style={{ margin: '0 0 4px 0', fontWeight: 'bold' }}>Requirements checklist before client verification:</p>
+          {!isReadyToComplete && (
+            <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', backgroundColor: 'var(--bg-input)', padding: '10px', borderRadius: '6px', border: '1px solid var(--border-color)', marginBottom: '12px' }}>
+              <p style={{ margin: '0 0 4px 0', fontWeight: 'bold' }}>Requirements checklist before client signature:</p>
               <ul style={{ margin: 0, paddingLeft: '16px' }}>
                 <li style={{ color: isChecklistFinished ? 'var(--success)' : 'inherit' }}>
-                  Checklist items: {job.checklist.filter(i => i.checked).length}/{job.checklist.length} completed
+                  Checklist items: {checklist.length === 0 ? 'None required ✓' : `${checklist.filter(i => i.checked).length}/${checklist.length} completed`}
                 </li>
                 <li style={{ color: isBeforeUploaded ? 'var(--success)' : 'inherit' }}>
                   Before Photo: {isBeforeUploaded ? '✓ Uploaded' : 'Missing'}
@@ -890,7 +890,9 @@ export default function CarpenterJobDetail({
                 </li>
               </ul>
             </div>
-          ) : (
+          )}
+
+          {(isReadyToComplete || job.otpSent || job.otpVerified) && (
             <div className="otp-actions-block">
               {!job.otpSent ? (
                 <button
@@ -969,7 +971,7 @@ export default function CarpenterJobDetail({
               )}
 
               {/* Signature canvas display */}
-              {job.otpVerified && !job.signature && (
+              {job.otpVerified && isReadyToComplete && !job.signature && (
                 <div style={{ marginTop: '16px' }}>
                   <p style={{ fontSize: '0.75rem', marginBottom: '8px', fontWeight: 'bold' }}>Customer Signature</p>
                   <SignatureCanvas 
@@ -1084,7 +1086,7 @@ export default function CarpenterJobDetail({
                 type="button"
                 className="pwa-pill-btn"
                 style={{ minHeight: '44px', padding: '8px 14px', whiteSpace: 'nowrap' }}
-                onClick={handleStartTransit}
+                onClick={() => handleStartTransit(job.id)}
               >
                 {t('im_on_my_way')}
               </button>

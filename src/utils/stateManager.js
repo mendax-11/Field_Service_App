@@ -3015,8 +3015,8 @@ export async function sendOrderOtp(orderId) {
         body: { orderId },
       });
       if (res?.sent) {
-        updateOrder(orderId, { otpSent: true });
-        return { sent: true, source: 'server', maskedPhone: res.maskedPhone };
+        const updated = updateOrder(orderId, { otpSent: true });
+        return { sent: true, source: 'server', maskedPhone: res.maskedPhone, order: updated };
       }
     } catch {
       // Fall back to local/webhook OTP flow if hook is unavailable
