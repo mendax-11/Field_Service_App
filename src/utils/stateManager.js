@@ -131,7 +131,7 @@ export function normalizeOrder(o) {
     assignedCarpenterId = '';
   }
   const assignedDate = o.assignedDate || o.assigned_date || '';
-  const productImage = o.productImage || o.product_image || o.product_image_url || 'https://images.unsplash.com/photo-1595428774223-ef52624120d2?auto=format&fit=crop&w=600&q=80';
+  const productImage = o.productImage || o.productImageUrl || o.product_image || o.product_image_url || 'https://images.unsplash.com/photo-1595428774223-ef52624120d2?auto=format&fit=crop&w=600&q=80';
   const productRefLink = o.productRefLink || o.product_ref_link || o.product_review_link || 'https://manuals.service.com/assembly-guide.pdf';
   const productReviewLink = o.productReviewLink || o.product_review_link || '';
   const sellerReviewLink = o.sellerReviewLink || o.seller_review_link || '';
@@ -2929,7 +2929,7 @@ export const fsaQueries = {
     search: (page = 1, perPage = 25, filters = {}) => ({
       queryKey: ['orders', 'search', page, perPage, filters],
       queryFn: async () => {
-        const fields = 'id,created,updated,order_id,platform,customer_name,customer_phone,customer_address,city,state,pincode,status,payment_status,payment_type,assembly_payout,delivery_status,delivery_date,promise_date,checklist,comments,audit_logs,extra_charges,damage_report,assigned_carpenter,assigned_carpenter_name,archived,is_archived,assembly_status,product_sku,assigned_date,assembly_amount,customer_number,payment_source';
+        const fields = 'id,created,updated,order_id,platform,customer_name,customer_phone,customer_address,city,state,pincode,status,payment_status,payment_type,assembly_payout,delivery_status,delivery_date,promise_date,checklist,comments,audit_logs,extra_charges,damage_report,assigned_carpenter,assigned_carpenter_name,archived,is_archived,otp_sent,otp_verified,sub_carpenter_name,sub_carpenter_phone,assembly_status,product_sku,assigned_date,assembly_amount,customer_number,payment_source,product_image_url,product_review_link,seller_review_link,version,lat,lng,slot_window';
         return await pb.collection('orders').getList(page, perPage, {
           ...getOrderQueryOptions(filters),
           fields,
