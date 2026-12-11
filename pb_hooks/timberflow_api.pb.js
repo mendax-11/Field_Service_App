@@ -1,5 +1,5 @@
 /// <reference path="../pb_data/types.d.ts" />
-/* global routerAdd, onRecordCreate, onRecordAfterUpdateSuccess, DynamicModel, Record, $app, $os, $http, $security */
+/* global routerAdd, onRecordCreate, onRecordAfterCreateSuccess, onRecordAfterUpdateSuccess, DynamicModel, Record, $app, $os, $http, $security */
 
 function getOrCreateOrderSecret(order) {
   const orderId = order.getString('order_id') || order.id;
@@ -23,6 +23,20 @@ onRecordCreate((e) => {
     e.record.set('tracking_token', $security.randomString(24));
   }
   e.next();
+}, 'orders');
+
+onRecordAfterCreateSuccess((e) => {
+  const incomingOtp = e.record.getString('otp');
+  const incomingPin = e.record.getString('tech_access_pin');
+  if (incomingOtp || incomingPin) {
+    const secret = getOrCreateOrderSecret(e.record);
+    if (incomingOtp && !secret.getString('otp')) secret.set('otp', incomingOtp);
+    if (incomingPin && !secret.getString('tech_access_pin')) secret.set('tech_access_pin', incomingPin);
+    $app.save(secret);
+    e.record.set('otp', '');
+    e.record.set('tech_access_pin', '');
+    $app.save(e.record);
+  }
 }, 'orders');
 
 // Server-side OTP generation/verification & PII-safe public tracking endpoint.
@@ -125,7 +139,7 @@ routerAdd('GET', '/api/timberflow/track/{orderId}', (e) => {
 
   const expectedToken = String(order.getString('tracking_token') || '').trim();
   const providedToken = String(e.request.url.query().get('token') || '').trim();
-  if (expectedToken && expectedToken !== providedToken) {
+  if (!expectedToken || !providedToken || !$security.equal(providedToken, expectedToken)) {
     return e.json(403, { error: 'Invalid or missing tracking token' });
   }
 
@@ -161,7 +175,7 @@ routerAdd('POST', '/api/timberflow/track/{orderId}/reschedule', (e) => {
 
   const expectedToken = String(order.getString('tracking_token') || '').trim();
   const providedToken = String(body.trackingToken || e.request.url.query().get('token') || '').trim();
-  if (expectedToken && expectedToken !== providedToken) {
+  if (!expectedToken || !providedToken || !$security.equal(providedToken, expectedToken)) {
     return e.json(403, { error: 'Invalid or missing tracking token' });
   }
 
@@ -320,12 +334,13 @@ routerAdd('POST', '/api/timberflow/auto-allocate', (e) => {
 });
 
 routerAdd('POST', '/api/timberflow/payments/webhook', (e) => {
-  const configuredSecret = $os.getenv('TIMBERFLOW_PAYMENT_WEBHOOK_SECRET');
-  if (configuredSecret) {
-    const provided = e.request.header.get('X-Webhook-Secret');
-    if (provided !== configuredSecret) {
-      return e.json(401, { error: 'Invalid webhook secret' });
-    }
+  const configuredSecret = String($os.getenv('TIMBERFLOW_PAYMENT_WEBHOOK_SECRET') || '').trim();
+  if (!configuredSecret) {
+    return e.json(503, { error: 'Payment webhook secret is not configured on server' });
+  }
+  const provided = String(e.request.header.get('X-Webhook-Secret') || '').trim();
+  if (!provided || !$security.equal(provided, configuredSecret)) {
+    return e.json(401, { error: 'Invalid webhook secret' });
   }
 
   const body = new DynamicModel({ orderId: '', paymentRef: '', amount: 0, provider: '' });

@@ -8,6 +8,9 @@
 - Verify the `installations`, `assignments`, `audit_events`, and `payout_ledger` collections exist.
 - Confirm the frontend can authenticate with a real PocketBase session.
 - Confirm demo credentials are only available in development builds.
+- Rotate or delete the 4 seeded `@service.com` demo users from `pb_migrations/1782883413_auth_rules_and_demo_users.js` on production PocketBase.
+- Set `TIMBERFLOW_PAYMENT_WEBHOOK_SECRET` in the PocketBase server environment (the payment webhook fails closed with `503` if unset).
+- Deploy `pb_hooks/timberflow_api.pb.js` alongside `pb_migrations/` and verify `order_secrets` and `tracking_token` backfill.
 
 ## Automated checks
 
