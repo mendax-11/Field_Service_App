@@ -4,7 +4,7 @@ import {
   X, User, Package, Clock, 
   MessageSquare, History, Plus, AlertTriangle, CheckCircle, Send, IndianRupee, Download, Trash2
 } from 'lucide-react';
-import { updateOrder, saveOrders, addComment, getUserRole, getActiveWorkload, MAX_ACTIVE_JOBS, addCarpenterPincode, removeCarpenterPincode, fsaQueries, normalizeOrder, stateManager, isActiveOrder } from '../utils/stateManager';
+import { updateOrder, saveOrders, addComment, getUserRole, getActiveWorkload, MAX_ACTIVE_JOBS, addCarpenterPincode, removeCarpenterPincode, fsaQueries, normalizeOrder, stateManager, isActiveOrder, showToast } from '../utils/stateManager';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly = false }) {
@@ -385,17 +385,17 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
 
     const cleanPincode = String(pincode || '').trim();
     if (!cleanPincode) {
-      alert('Please enter a pincode before authorizing the area.');
+      showToast('Please enter a pincode before authorizing the area.', 'warning');
       return;
     }
     if (!selectedCarp) {
-      alert('Please select a carpenter before authorizing the area.');
+      showToast('Please select a carpenter before authorizing the area.', 'warning');
       return;
     }
 
     const success = addCarpenterPincode(selectedCarp.id, cleanPincode, selectedCarp);
     if (!success) {
-      alert('Unable to authorize this area. Please reselect the carpenter and try again.');
+      showToast('Unable to authorize this area. Please reselect the carpenter and try again.', 'warning');
       return;
     }
 
@@ -410,18 +410,18 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
 
     const cleanPincode = String(pincode || '').trim();
     if (!cleanPincode) {
-      alert('Please enter a pincode before removing the area.');
+      showToast('Please enter a pincode before removing the area.', 'warning');
       return;
     }
     if (!selectedCarp) {
-      alert('Please select a carpenter before removing the area.');
+      showToast('Please select a carpenter before removing the area.', 'warning');
       return;
     }
 
     if (confirm(`Remove pincode ${cleanPincode} from ${assignedCarpenter}'s authorized areas?`)) {
       const success = removeCarpenterPincode(selectedCarp.id, cleanPincode, selectedCarp);
       if (!success) {
-        alert('Unable to remove this area. Please reselect the carpenter and try again.');
+        showToast('Unable to remove this area. Please reselect the carpenter and try again.', 'warning');
         return;
       }
 
@@ -436,7 +436,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
     const nextJobStatus = assignedCarpenter ? jobStatus : 'Unassigned';
 
     if (assignedCarpenter && !isActiveOrder({ ...order, assignedCarpenter, jobStatus: nextJobStatus, deliveryStatus })) {
-      alert('This order is cancelled, completed, or archived and cannot be assigned to a technician.');
+      showToast('This order is cancelled, completed, or archived and cannot be assigned to a technician.', 'warning');
       return;
     }
 
@@ -508,7 +508,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
 
     updateOrder(order.orderId, updatedFields);
     onUpdate();
-    alert('Order details updated successfully!');
+    showToast('Order details updated successfully!', 'success');
   };
 
   // Resolve Extra Charge claim (Approve or Reject)
@@ -516,11 +516,11 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
     const sourceOrder = normalizeOrder(displayOrder || order);
     const targetCharge = (sourceOrder.extraCharges || []).find(ec => ec.id === chargeId);
     if (!targetCharge) {
-      alert('Could not find this claim. Refresh the order and try again.');
+      showToast('Could not find this claim. Refresh the order and try again.', 'warning');
       return;
     }
     if (targetCharge.status && targetCharge.status !== 'Pending Approval') {
-      alert('This claim is already resolved.');
+      showToast('This claim is already resolved.', 'info');
       return;
     }
 
@@ -588,7 +588,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
 
     updateOrder(sourceOrder.orderId, updatedFields);
 
-    alert(`Claim ${resolution.toLowerCase()} successfully!`);
+    showToast(`Claim ${resolution.toLowerCase()} successfully!`, 'success');
     onUpdate();
     onClose();
   };
@@ -1249,7 +1249,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                         style={{ backgroundColor: order.archived ? '#10b981' : '#4b5563', marginTop: '8px', cursor: 'pointer' }}
                         onClick={() => {
                           updateOrder(order.orderId, { archived: !order.archived });
-                          alert(order.archived ? 'Order restored from archive successfully!' : 'Order archived successfully!');
+                          showToast(order.archived ? 'Order restored from archive successfully!' : 'Order archived successfully!', 'info');
                           onUpdate();
                           onClose();
                         }}

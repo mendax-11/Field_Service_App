@@ -3063,6 +3063,30 @@ export async function fetchPublicOrderTracking(orderId) {
   }
 }
 
+export async function reschedulePublicOrder(orderId, { promiseDate, slotWindow }) {
+  if (!orderId || !promiseDate || !slotWindow) {
+    return { rescheduled: false, error: 'Please choose both a date and a time slot.' };
+  }
+  if (navigator.onLine) {
+    try {
+      const res = await pb.send(`/api/timberflow/track/${encodeURIComponent(orderId)}/reschedule`, {
+        method: 'POST',
+        body: { promiseDate, slotWindow },
+        $autoCancel: false,
+      });
+      if (res?.rescheduled) {
+        return { rescheduled: true, promiseDate: res.promiseDate, slotWindow: res.slotWindow };
+      }
+    } catch (err) {
+      if (err?.status === 409) {
+        return { rescheduled: false, error: err?.response?.error || 'Order can no longer be rescheduled.' };
+      }
+    }
+  }
+  updateOrder(orderId, { promiseDate, promise_date: promiseDate, slotWindow, slot_window: slotWindow });
+  return { rescheduled: true, promiseDate, slotWindow };
+}
+
 export function recordPayoutLedgerEntry({
   orderId,
   technicianId = '',

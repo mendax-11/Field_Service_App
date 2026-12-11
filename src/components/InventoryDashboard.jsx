@@ -65,6 +65,7 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
   const [activeTab, setActiveTab] = useState('pending'); // 'pending' | 'history'
   const [historySearchTerm, setHistorySearchTerm] = useState('');
   const [processingId, setProcessingId] = useState(null);
+  const [dispatchMeta, setDispatchMeta] = useState({});
 
   const { data: ordersData = { items: [] }, refetch: refetchOrders } = useQuery(
     fsaQueries.orders.all(1, 100, '(damage_report!=null || assembly_status="Replacement Hold" || assembly_status="On Hold - Parts Requested")')
@@ -148,8 +149,11 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
           actorId: getUserRole(),
           reason: 'Replacement dispatch'
         });
+        const meta = dispatchMeta[orderId] || {};
+        const courier = String(meta.courier || '').trim();
+        const awbNumber = String(meta.awb || '').trim();
         const dispatchedDamageReport = damageReport
-          ? { ...damageReport, status: 'Dispatched', previousStatus }
+          ? { ...damageReport, status: 'Dispatched', previousStatus, courier, awbNumber }
           : damageReport;
         const updatedFields = {
           jobStatus: resumeStatus,
@@ -167,7 +171,7 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
               timestamp,
               action: 'Parts Dispatched',
               user: getUserRole(),
-              comments: `Parts approved & dispatched: ${requestedParts || 'Requested parts package'}. Job reopened for return visit.`
+              comments: `Parts approved & dispatched: ${requestedParts || 'Requested parts package'}${courier || awbNumber ? ` (${courier || 'Courier'}: ${awbNumber || 'N/A'})` : ''}. Job reopened for return visit.`
               ,inventoryMovement: movement
             }
           ]
@@ -180,6 +184,9 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
             part_name: requestedParts || 'Requested parts package',
             notes: 'Parts approved & dispatched',
             status: 'Dispatched',
+            courier,
+            awb_number: awbNumber,
+            round: Number(damageReport?.round || 1),
             resolved_by: getUserRole(),
           }, { $autoCancel: false }).catch(() => {});
         }
@@ -261,6 +268,7 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
                   <th>Carpenter</th>
                   <th>Damage Photo</th>
                   <th>Parts Dispatched</th>
+                  <th>Courier / AWB</th>
                 </tr>
               </thead>
               <tbody>
@@ -302,6 +310,11 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
                           <span className="no-parts-text">N/A</span>
                         )}
                       </div>
+                    </td>
+                    <td style={{ fontSize: '12px' }}>
+                      {(order.damageReport?.courier || order.damageReport?.awbNumber)
+                        ? `${order.damageReport?.courier || 'Courier'} • ${order.damageReport?.awbNumber || '—'}`
+                        : '—'}
                     </td>
                   </tr>
                 ))}
@@ -397,7 +410,29 @@ export default function InventoryDashboard({ refreshTrigger, onRefresh }) {
                 </div>
               </div>
 
-              <div className="card-footer-logistics">
+              <div className="card-footer-logistics" style={{ flexDirection: 'column', gap: '8px' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px', width: '100%' }}>
+                  <input
+                    type="text"
+                    placeholder="Courier (e.g. Delhivery)"
+                    value={dispatchMeta[order.orderId]?.courier || ''}
+                    onChange={(e) => setDispatchMeta(prev => ({
+                      ...prev,
+                      [order.orderId]: { ...(prev[order.orderId] || {}), courier: e.target.value }
+                    }))}
+                    style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid var(--admin-border-color)', background: 'var(--admin-bg-input)', color: 'var(--admin-text-primary)', fontSize: '12px' }}
+                  />
+                  <input
+                    type="text"
+                    placeholder="AWB / Tracking #"
+                    value={dispatchMeta[order.orderId]?.awb || ''}
+                    onChange={(e) => setDispatchMeta(prev => ({
+                      ...prev,
+                      [order.orderId]: { ...(prev[order.orderId] || {}), awb: e.target.value }
+                    }))}
+                    style={{ padding: '7px 10px', borderRadius: '6px', border: '1px solid var(--admin-border-color)', background: 'var(--admin-bg-input)', color: 'var(--admin-text-primary)', fontSize: '12px' }}
+                  />
+                </div>
                 <button
                   type="button"
                   className={`dispatch-parts-btn ${processingId === order.orderId ? 'loading' : ''}`}

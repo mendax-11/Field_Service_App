@@ -43,6 +43,15 @@ export default function CarpenterJobDetail({
   const deliveryStatus = job.deliveryStatus || job.delivery_status || 'Pending';
   const deliveryDate = job.deliveryDate || job.delivery_date || '';
   const deliveryTiming = getDeliveryTiming(deliveryStatus, deliveryDate);
+  const currentWizardStep = job.status === 'Completed'
+    ? 4
+    : job.otpVerified
+      ? 4
+      : isReadyToComplete
+        ? 3
+        : job.status === 'In Progress'
+          ? 2
+          : 1;
   const customerDetailsText = [
     `Customer: ${customerName || 'Not available'}`,
     `Phone: ${customerPhone || 'Not available'}`,
@@ -1034,6 +1043,52 @@ export default function CarpenterJobDetail({
           </button>
         </form>
       </div>
+
+      {job.status !== 'Completed' && (
+        <div style={{
+          position: 'sticky',
+          bottom: '8px',
+          zIndex: 30,
+          marginTop: '12px',
+          padding: '10px 12px',
+          borderRadius: '12px',
+          background: 'rgba(15, 23, 42, 0.95)',
+          border: '1px solid rgba(59, 130, 246, 0.4)',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'space-between',
+          gap: '10px',
+        }}>
+          <div style={{ fontSize: '0.72rem', color: '#cbd5e1' }}>
+            <strong>Step {currentWizardStep} of 4:</strong>{' '}
+            {currentWizardStep === 1 && 'Start Transit'}
+            {currentWizardStep === 2 && 'Complete Checklist & Photos'}
+            {currentWizardStep === 3 && 'Collect Payment & Verify OTP'}
+            {currentWizardStep === 4 && 'Capture Customer Signature'}
+          </div>
+          {currentWizardStep === 1 && (job.status === 'Assigned' || job.status === 'Accepted') && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ padding: '7px 12px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+              onClick={handleStartTransit}
+            >
+              {t('im_on_my_way')}
+            </button>
+          )}
+          {currentWizardStep === 3 && !job.otpSent && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ padding: '7px 12px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
+              onClick={() => handleSendOtp(job.id)}
+            >
+              Send OTP
+            </button>
+          )}
+        </div>
+      )}
     </>
   );
 }

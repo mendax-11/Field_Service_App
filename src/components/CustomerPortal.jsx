@@ -1,7 +1,7 @@
 // src/components/CustomerPortal.jsx
 import { useState, useEffect } from 'react';
 import './CustomerPortal.css';
-import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking } from '../utils/stateManager';
+import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking, reschedulePublicOrder } from '../utils/stateManager';
 import { useQuery } from '@tanstack/react-query';
 
 import { ClipboardList, CheckCircle, Clock, Truck, AlertTriangle, Package, MapPin, Star, ExternalLink } from 'lucide-react';
@@ -42,6 +42,10 @@ export default function CustomerPortal({ orderId }) {
   const [rating, setRating] = useState(0);
   const [hoverRating, setHoverRating] = useState(0);
   const [rated, setRated] = useState(false);
+  const [rescheduleDate, setRescheduleDate] = useState('');
+  const [rescheduleSlot, setRescheduleSlot] = useState('09:00-12:00');
+  const [rescheduleFeedback, setRescheduleFeedback] = useState('');
+  const [rescheduling, setRescheduling] = useState(false);
   const { data: ordersData } = useQuery(fsaQueries.orders.all(1, 500));
 
   useEffect(() => {
@@ -249,6 +253,63 @@ export default function CustomerPortal({ orderId }) {
           }}>
             <Clock size={14} />
             <span>Scheduled Visit Slot: <strong>{order.slotWindow}</strong></span>
+          </div>
+        )}
+
+        {!['in progress', 'completed', 'cancelled'].includes(String(order.jobStatus || order.status || '').toLowerCase()) && (
+          <div className="cp-card" style={{ marginBottom: '16px', padding: '14px' }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, marginBottom: '8px' }}>
+              Need a Different Visit Slot?
+            </div>
+            <form
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setRescheduling(true);
+                setRescheduleFeedback('');
+                const res = await reschedulePublicOrder(order.orderId || orderId, {
+                  promiseDate: rescheduleDate,
+                  slotWindow: rescheduleSlot,
+                });
+                setRescheduling(false);
+                if (res.rescheduled) {
+                  setOrder(prev => ({ ...prev, promiseDate: res.promiseDate, slotWindow: res.slotWindow }));
+                  setRescheduleFeedback(`Visit rescheduled to ${res.promiseDate} (${res.slotWindow}).`);
+                } else {
+                  setRescheduleFeedback(res.error || 'Could not reschedule.');
+                }
+              }}
+              style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}
+            >
+              <input
+                type="date"
+                required
+                value={rescheduleDate}
+                onChange={(e) => setRescheduleDate(e.target.value)}
+                style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(15,23,42,0.7)', color: '#f8fafc', fontSize: '0.8rem' }}
+              />
+              <select
+                value={rescheduleSlot}
+                onChange={(e) => setRescheduleSlot(e.target.value)}
+                style={{ padding: '6px 8px', borderRadius: '6px', border: '1px solid rgba(255,255,255,0.15)', background: 'rgba(15,23,42,0.7)', color: '#f8fafc', fontSize: '0.8rem' }}
+              >
+                <option value="09:00-12:00">09:00 – 12:00</option>
+                <option value="12:00-15:00">12:00 – 15:00</option>
+                <option value="15:00-18:00">15:00 – 18:00</option>
+                <option value="18:00-21:00">18:00 – 21:00</option>
+              </select>
+              <button
+                type="submit"
+                disabled={rescheduling}
+                style={{ padding: '6px 12px', borderRadius: '6px', border: 'none', background: '#3b82f6', color: '#fff', fontSize: '0.8rem', fontWeight: 600, cursor: 'pointer' }}
+              >
+                {rescheduling ? 'Saving...' : 'Update Slot'}
+              </button>
+            </form>
+            {rescheduleFeedback && (
+              <div style={{ marginTop: '8px', fontSize: '0.78rem', color: '#93c5fd' }}>
+                {rescheduleFeedback}
+              </div>
+            )}
           </div>
         )}
 

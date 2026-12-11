@@ -98,10 +98,41 @@ routerAdd('GET', '/api/timberflow/track/{orderId}', (e) => {
     jobStatus: order.getString('assembly_status') || order.getString('status') || 'Unassigned',
     deliveryStatus: order.getString('delivery_status') || 'Pending',
     promiseDate: order.getString('promise_date') || '',
+    slotWindow: order.getString('slot_window') || '',
     assignedCarpenter: firstName,
     photos: order.get('photos') || { before: null, after: null },
     productReviewLink: order.getString('product_review_link') || '',
     sellerReviewLink: order.getString('seller_review_link') || '',
+  });
+});
+
+routerAdd('POST', '/api/timberflow/track/{orderId}/reschedule', (e) => {
+  const orderId = e.request.pathValue('orderId');
+  const body = new DynamicModel({ promiseDate: '', slotWindow: '' });
+  e.bindBody(body);
+
+  if (!orderId || !body.promiseDate || !body.slotWindow) {
+    return e.json(400, { error: 'orderId, promiseDate, and slotWindow are required' });
+  }
+
+  const order = $app.findFirstRecordByFilter('orders', 'order_id = {:orderId} || id = {:orderId}', {
+    orderId,
+  });
+
+  const status = order.getString('assembly_status') || order.getString('status') || 'Unassigned';
+  if (['In Progress', 'Completed', 'Cancelled'].includes(status)) {
+    return e.json(409, { error: `Order cannot be rescheduled once ${status}` });
+  }
+
+  order.set('promise_date', body.promiseDate);
+  order.set('slot_window', body.slotWindow);
+  order.set('version', Number(order.getFloat('version') || 0) + 1);
+  $app.save(order);
+
+  return e.json(200, {
+    rescheduled: true,
+    promiseDate: body.promiseDate,
+    slotWindow: body.slotWindow,
   });
 });
 
