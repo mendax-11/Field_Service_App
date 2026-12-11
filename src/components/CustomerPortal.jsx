@@ -4,7 +4,7 @@ import './CustomerPortal.css';
 import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking, reschedulePublicOrder, escapePocketBaseFilterString } from '../utils/stateManager';
 import { useQuery } from '@tanstack/react-query';
 
-import { ClipboardList, CheckCircle, Clock, Truck, AlertTriangle, Package, MapPin, Star, ExternalLink } from 'lucide-react';
+import { ClipboardList, CheckCircle, Clock, Truck, AlertTriangle, Package, MapPin, Star, ExternalLink, Phone } from 'lucide-react';
 
 const STATUS_STEPS = [
   { key: 'ordered',    label: 'Order Received',   icon: Package },
@@ -48,6 +48,7 @@ export default function CustomerPortal({ orderId }) {
   const [rescheduling, setRescheduling] = useState(false);
   const [trackingToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const { data: ordersData } = useQuery(fsaQueries.orders.all(1, 500));
+  const { data: carpentersData = { items: [] } } = useQuery(fsaQueries.carpenters.all(1, 200));
 
   useEffect(() => {
     let active = true;
@@ -175,6 +176,22 @@ export default function CustomerPortal({ orderId }) {
   const stepIndex = getStepIndex(order);
   const isCompleted = stepIndex === 4;
   const techName = maskName(order.assignedCarpenter || order.assigned_carpenter);
+  const matchedCarpenter = (carpentersData?.items || []).find(
+    (c) =>
+      (order.assignedCarpenterId && c.id === order.assignedCarpenterId) ||
+      (order.assignedCarpenter && c.name?.toLowerCase() === order.assignedCarpenter.toLowerCase())
+  );
+  const rawTechPhone =
+    order.assignedCarpenterPhone ||
+    order.assigned_carpenter_phone ||
+    order.expand?.assigned_carpenter?.phone ||
+    matchedCarpenter?.phone ||
+    '';
+  const cleanTechPhone = String(rawTechPhone).replace(/[^0-9+]/g, '');
+  const canCallTechnician =
+    !isCompleted &&
+    Boolean(cleanTechPhone) &&
+    ['assigned', 'in progress'].includes((order.jobStatus || order.status || '').toLowerCase());
   const hasGps = order.gpsCoords && order.gpsCoords.lat && order.gpsCoords.lng;
   const afterPhotos = Array.isArray(order.photos?.after)
     ? order.photos.after.filter(Boolean)
@@ -419,9 +436,19 @@ export default function CustomerPortal({ orderId }) {
                 {!hasGps && !isCompleted && order.jobStatus === 'In Progress' && (
                   <span className="cp-eta-text">🚗 En route to your location</span>
                 )}
+                {canCallTechnician && (
+                  <a
+                    href={`tel:${cleanTechPhone}`}
+                    className="cp-track-link"
+                    style={{ marginTop: '6px' }}
+                  >
+                    <Phone size={12} />
+                    Call Technician
+                  </a>
+                )}
               </div>
-              <div className={`cp-tech-status ${order.jobStatus === 'In Progress' ? 'active' : 'idle'}`}>
-                {order.jobStatus === 'In Progress' ? 'On-site' : 'Assigned'}
+              <div className={`cp-tech-status ${isCompleted ? 'idle' : order.jobStatus === 'In Progress' ? 'active' : 'idle'}`}>
+                {isCompleted ? 'Completed' : order.jobStatus === 'In Progress' ? 'On-site' : 'Assigned'}
               </div>
             </div>
           </div>

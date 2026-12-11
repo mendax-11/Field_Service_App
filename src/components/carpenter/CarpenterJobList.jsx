@@ -157,17 +157,26 @@ export default function CarpenterJobList({ activeJobs, setSelectedJobId, refetch
                       whiteSpace: 'nowrap', 
                       overflow: 'hidden', 
                       textOverflow: 'ellipsis', 
-                      maxWidth: '220px' 
+                      maxWidth: '175px' 
                     }}>
                       {address || 'Address unavailable'}
                     </span>
+                    {(j.pincode || j.customer_pincode) && (
+                      <span style={{ fontWeight: 700, color: 'var(--primary)', flexShrink: 0 }}>
+                        • {j.pincode || j.customer_pincode}
+                      </span>
+                    )}
                   </p>
                   <p className="job-delivery-summary">
                     <span className={`delivery-status-badge delivery-${deliveryStatus.toLowerCase().replace(/\s+/g, '-')}`}>{deliveryStatus}</span>
                     <span className={`delivery-timing ${deliveryTiming.className}`}>{deliveryTiming.label}</span>
                   </p>
                   <p className="job-contact-summary">
-                    <span>{j.customerPhone || j.customer_phone || j.customer_number || 'Contact number unavailable'}</span>
+                    <span>
+                      {(j.status === 'Completed' || j.jobStatus === 'Completed')
+                        ? 'Hidden after completion'
+                        : (j.customerPhone || j.customer_phone || j.customer_number || 'Contact number unavailable')}
+                    </span>
                   </p>
                 </div>
                 <ChevronRight size={18} className="text-muted" />

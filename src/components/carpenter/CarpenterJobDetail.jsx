@@ -170,6 +170,11 @@ export default function CarpenterJobDetail({
           <div className="info-item-content">
             <h4>{getMaskedValue(customerName, 'name', job) || 'Customer details unavailable'}</h4>
             <p>{getMaskedValue(customerAddress, 'address', job) || 'Address unavailable'}</p>
+            {(job.city || job.state || job.pincode || job.customer_pincode) && (
+              <p style={{ marginTop: '4px', fontSize: '0.78rem', fontWeight: 700, color: 'var(--primary)' }}>
+                {[job.city, job.state, (job.pincode || job.customer_pincode) ? `Pincode: ${job.pincode || job.customer_pincode}` : ''].filter(Boolean).join(' • ')}
+              </p>
+            )}
           </div>
         </div>
 

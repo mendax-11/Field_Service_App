@@ -238,7 +238,9 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       return '[Redacted for PII Privacy]';
     }
     if (type === 'phone') {
-      // Small trusted rollout: do not mask phone numbers for active jobs
+      if (j?.status === 'Completed' || j?.jobStatus === 'Completed') {
+        return 'Hidden after completion';
+      }
       return value;
     }
     return value;

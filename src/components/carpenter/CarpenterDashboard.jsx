@@ -13,7 +13,8 @@ export default function CarpenterDashboard({ availability, setAvailability, jobs
   const rateColor = completionRate >= 90 ? 'var(--success)' : completionRate >= 70 ? 'var(--warning, #f59e0b)' : 'var(--danger, #ef4444)';
   const upNextJob = activeJobs.find(j => j.jobStatus === 'In Progress') || activeJobs[0] || null;
   const upNextPhone = upNextJob?.customerPhone || upNextJob?.customer_phone || upNextJob?.customer_number || '';
-  const upNextAddress = [upNextJob?.customerAddress || upNextJob?.customer_address, upNextJob?.city].filter(Boolean).join(', ');
+  const upNextPincode = upNextJob?.pincode || upNextJob?.customer_pincode || '';
+  const upNextAddress = [upNextJob?.customerAddress || upNextJob?.customer_address, upNextJob?.city, upNextPincode].filter(Boolean).join(', ');
 
   return (
     <div className="carpenter-dashboard-tab animate-fade-in">
@@ -175,7 +176,7 @@ export default function CarpenterDashboard({ availability, setAvailability, jobs
                     <p className="sku-desc">{j.sku.split('-').slice(1).join(' ') || j.sku}</p>
                     <div className="address-row">
                       <MapPin size={12} />
-                      <span>{j.customerAddress}, {j.city}</span>
+                      <span>{[j.customerAddress, j.city, j.pincode || j.customer_pincode].filter(Boolean).join(', ')}</span>
                     </div>
                     <div className="delivery-dashboard-row">
                       <span className={`delivery-status-badge delivery-${deliveryStatus.toLowerCase().replace(/\s+/g, '-')}`}>Delivery: {deliveryStatus}</span>
