@@ -1,5 +1,29 @@
 /// <reference path="../pb_data/types.d.ts" />
-/* global routerAdd, onRecordAfterUpdateSuccess, DynamicModel, Record, $app, $os, $http */
+/* global routerAdd, onRecordCreate, onRecordAfterUpdateSuccess, DynamicModel, Record, $app, $os, $http, $security */
+
+function getOrCreateOrderSecret(order) {
+  const orderId = order.getString('order_id') || order.id;
+  try {
+    return $app.findFirstRecordByFilter('order_secrets', 'order_id = {:orderId}', { orderId });
+  } catch {
+    const col = $app.findCollectionByNameOrId('order_secrets');
+    const secret = new Record(col);
+    secret.set('order_id', orderId);
+    secret.set('otp', order.getString('otp') || '');
+    secret.set('tech_access_pin', order.getString('tech_access_pin') || '');
+    secret.set('otp_attempts', Number(order.getFloat('otp_attempts') || 0));
+    secret.set('pin_attempts', Number(order.getFloat('pin_attempts') || 0));
+    $app.save(secret);
+    return secret;
+  }
+}
+
+onRecordCreate((e) => {
+  if (!e.record.getString('tracking_token')) {
+    e.record.set('tracking_token', $security.randomString(24));
+  }
+  e.next();
+}, 'orders');
 
 // Server-side OTP generation/verification & PII-safe public tracking endpoint.
 routerAdd('POST', '/api/timberflow/otp/send', (e) => {
@@ -23,7 +47,12 @@ routerAdd('POST', '/api/timberflow/otp/send', (e) => {
   }
 
   const otp = String(Math.floor(1000 + Math.random() * 9000));
-  order.set('otp', otp);
+  const secret = getOrCreateOrderSecret(order);
+  secret.set('otp', otp);
+  secret.set('otp_attempts', 0);
+  $app.save(secret);
+
+  order.set('otp', '');
   order.set('otp_sent', true);
   order.set('otp_attempts', 0);
   $app.save(order);
@@ -54,24 +83,29 @@ routerAdd('POST', '/api/timberflow/otp/verify', (e) => {
     return e.json(403, { error: 'Not authorized for this order' });
   }
 
-  const attempts = Number(order.getFloat('otp_attempts') || 0);
+  const secret = getOrCreateOrderSecret(order);
+  const attempts = Number(secret.getFloat('otp_attempts') || 0);
   if (attempts >= 5) {
     return e.json(429, { verified: false, error: 'Too many failed OTP attempts. Please request a new OTP.' });
   }
 
-  const expected = String(order.getString('otp') || '').trim();
+  const expected = String(secret.getString('otp') || order.getString('otp') || '').trim();
   const provided = String(body.otp || '').trim();
   if (!expected || expected !== provided) {
     const nextAttempts = attempts + 1;
-    order.set('otp_attempts', nextAttempts);
+    secret.set('otp_attempts', nextAttempts);
     if (nextAttempts >= 5) {
+      secret.set('otp', '');
       order.set('otp', '');
       order.set('otp_sent', false);
+      $app.save(order);
     }
-    $app.save(order);
+    $app.save(secret);
     return e.json(400, { verified: false, error: 'Incorrect verification code' });
   }
 
+  secret.set('otp_attempts', 0);
+  $app.save(secret);
   order.set('otp_verified', true);
   order.set('otp_attempts', 0);
   $app.save(order);
@@ -88,6 +122,12 @@ routerAdd('GET', '/api/timberflow/track/{orderId}', (e) => {
   const order = $app.findFirstRecordByFilter('orders', 'order_id = {:orderId} || id = {:orderId}', {
     orderId,
   });
+
+  const expectedToken = String(order.getString('tracking_token') || '').trim();
+  const providedToken = String(e.request.url.query().get('token') || '').trim();
+  if (expectedToken && expectedToken !== providedToken) {
+    return e.json(403, { error: 'Invalid or missing tracking token' });
+  }
 
   const fullName = String(order.getString('assigned_carpenter_name') || '');
   const firstName = fullName ? fullName.split(' ')[0] : 'Your Technician';
@@ -108,7 +148,7 @@ routerAdd('GET', '/api/timberflow/track/{orderId}', (e) => {
 
 routerAdd('POST', '/api/timberflow/track/{orderId}/reschedule', (e) => {
   const orderId = e.request.pathValue('orderId');
-  const body = new DynamicModel({ promiseDate: '', slotWindow: '' });
+  const body = new DynamicModel({ promiseDate: '', slotWindow: '', trackingToken: '' });
   e.bindBody(body);
 
   if (!orderId || !body.promiseDate || !body.slotWindow) {
@@ -118,6 +158,12 @@ routerAdd('POST', '/api/timberflow/track/{orderId}/reschedule', (e) => {
   const order = $app.findFirstRecordByFilter('orders', 'order_id = {:orderId} || id = {:orderId}', {
     orderId,
   });
+
+  const expectedToken = String(order.getString('tracking_token') || '').trim();
+  const providedToken = String(body.trackingToken || e.request.url.query().get('token') || '').trim();
+  if (expectedToken && expectedToken !== providedToken) {
+    return e.json(403, { error: 'Invalid or missing tracking token' });
+  }
 
   const status = order.getString('assembly_status') || order.getString('status') || 'Unassigned';
   if (['In Progress', 'Completed', 'Cancelled'].includes(status)) {
@@ -147,22 +193,23 @@ routerAdd('POST', '/api/timberflow/direct-job', (e) => {
     jobId: body.jobId,
   });
 
-  const pinAttempts = Number(order.getFloat('pin_attempts') || 0);
+  const secret = getOrCreateOrderSecret(order);
+  const pinAttempts = Number(secret.getFloat('pin_attempts') || 0);
   if (pinAttempts >= 5) {
     return e.json(429, { error: 'PIN locked due to too many failed attempts. Contact your dispatcher.' });
   }
 
-  const expectedPin = String(order.getString('tech_access_pin') || '').trim();
+  const expectedPin = String(secret.getString('tech_access_pin') || order.getString('tech_access_pin') || '').trim();
   const providedPin = String(body.pin || '').trim();
   if (!expectedPin || expectedPin !== providedPin) {
-    order.set('pin_attempts', pinAttempts + 1);
-    $app.save(order);
+    secret.set('pin_attempts', pinAttempts + 1);
+    $app.save(secret);
     return e.json(403, { error: 'Invalid verification PIN' });
   }
 
   if (pinAttempts > 0) {
-    order.set('pin_attempts', 0);
-    $app.save(order);
+    secret.set('pin_attempts', 0);
+    $app.save(secret);
   }
 
   return e.json(200, {

@@ -1,7 +1,7 @@
 // src/components/CustomerPortal.jsx
 import { useState, useEffect } from 'react';
 import './CustomerPortal.css';
-import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking, reschedulePublicOrder } from '../utils/stateManager';
+import { updateOrder, triggerN8nWebhook, pb, mapRecordToOrder, fsaQueries, normalizeOrder, fetchPublicOrderTracking, reschedulePublicOrder, escapePocketBaseFilterString } from '../utils/stateManager';
 import { useQuery } from '@tanstack/react-query';
 
 import { ClipboardList, CheckCircle, Clock, Truck, AlertTriangle, Package, MapPin, Star, ExternalLink } from 'lucide-react';
@@ -46,6 +46,7 @@ export default function CustomerPortal({ orderId }) {
   const [rescheduleSlot, setRescheduleSlot] = useState('09:00-12:00');
   const [rescheduleFeedback, setRescheduleFeedback] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  const [trackingToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const { data: ordersData } = useQuery(fsaQueries.orders.all(1, 500));
 
   useEffect(() => {
@@ -67,7 +68,7 @@ export default function CustomerPortal({ orderId }) {
       }
 
       // 2. Try PII-safe public tracking endpoint first (works without auth)
-      const publicTrack = await fetchPublicOrderTracking(orderId);
+      const publicTrack = await fetchPublicOrderTracking(orderId, trackingToken);
       if (publicTrack && active) {
         setOrder(normalizeOrder(publicTrack));
         setNotFound(false);
@@ -76,7 +77,7 @@ export default function CustomerPortal({ orderId }) {
 
       // 3. Query PocketBase directly for the single order (when authenticated)
       try {
-        const record = await pb.collection('orders').getFirstListItem(`order_id="${orderId}"`, { 
+        const record = await pb.collection('orders').getFirstListItem(`order_id="${escapePocketBaseFilterString(orderId)}"`, { 
           expand: 'assigned_carpenter',
           $autoCancel: false 
         });
@@ -269,6 +270,7 @@ export default function CustomerPortal({ orderId }) {
                 const res = await reschedulePublicOrder(order.orderId || orderId, {
                   promiseDate: rescheduleDate,
                   slotWindow: rescheduleSlot,
+                  trackingToken,
                 });
                 setRescheduling(false);
                 if (res.rescheduled) {

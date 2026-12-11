@@ -710,7 +710,7 @@ export const deleteOrder = (orderId) => {
   // Sync delete to PocketBase in the background
   (async () => {
     try {
-      const record = await pb.collection('orders').getFirstListItem(`order_id="${orderId}"`);
+      const record = await pb.collection('orders').getFirstListItem(`order_id="${escapePocketBaseFilterString(orderId)}"`);
       if (record) {
         await pb.collection('orders').delete(record.id);
       }
@@ -825,14 +825,14 @@ export const updateCarpenter = (carpId, updatedFields) => {
         }
         if (!record && carpenter.email) {
           try {
-            record = await pb.collection('users').getFirstListItem(`email="${carpenter.email}"`, { $autoCancel: false });
+            record = await pb.collection('users').getFirstListItem(`email="${escapePocketBaseFilterString(carpenter.email)}"`, { $autoCancel: false });
           } catch (e) {}
         }
         if (!record && carpenter.phone) {
           const cleanPhone = carpenter.phone.replace(/[^0-9]/g, '');
           if (cleanPhone) {
             try {
-              record = await pb.collection('users').getFirstListItem(`username="${cleanPhone}" || phone="${carpenter.phone}"`, { $autoCancel: false });
+              record = await pb.collection('users').getFirstListItem(`username="${escapePocketBaseFilterString(cleanPhone)}" || phone="${escapePocketBaseFilterString(carpenter.phone)}"`, { $autoCancel: false });
             } catch (e) {}
           }
         }
@@ -877,14 +877,14 @@ export const deleteCarpenter = (carpId) => {
         let record = null;
         if (cleanPhone) {
           try {
-            record = await pb.collection('users').getFirstListItem(`username="${cleanPhone}"`);
+            record = await pb.collection('users').getFirstListItem(`username="${escapePocketBaseFilterString(cleanPhone)}"`);
           } catch (e) {
-            record = await pb.collection('users').getFirstListItem(`phone="${phone}"`);
+            record = await pb.collection('users').getFirstListItem(`phone="${escapePocketBaseFilterString(phone)}"`);
           }
         }
         if (!record && carpenters[index].email) {
           try {
-            record = await pb.collection('users').getFirstListItem(`email="${carpenters[index].email}"`);
+            record = await pb.collection('users').getFirstListItem(`email="${escapePocketBaseFilterString(carpenters[index].email)}"`);
           } catch (e) {}
         }
         if (record) {
@@ -1666,7 +1666,7 @@ export function mapRecordToOrder(r) {
   });
 }
 
-const escapePocketBaseFilterString = (value) => String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+export const escapePocketBaseFilterString = (value) => String(value || '').replace(/\\/g, '\\\\').replace(/"/g, '\\"');
 
 function orderMatchesId(order, lookupId) {
   if (!order || !lookupId) return false;
@@ -1784,9 +1784,10 @@ async function syncOrderToPocketBase(orderId, order) {
   try {
     let record = null;
     try {
-      let filterStr = `order_id="${orderId}"`;
+      const safeOrderId = escapePocketBaseFilterString(orderId);
+      let filterStr = `order_id="${safeOrderId}"`;
       if (orderId && orderId.length === 15) {
-        filterStr = `order_id="${orderId}" || id="${orderId}"`;
+        filterStr = `order_id="${safeOrderId}" || id="${safeOrderId}"`;
       }
       record = await pb.collection('orders').getFirstListItem(filterStr, { $autoCancel: false });
     } catch (err) {
@@ -1903,7 +1904,7 @@ async function syncOrderToPocketBase(orderId, order) {
       } else {
         // Step 3: Last resort — try PB API lookup (may fail due to collection API rules)
         try {
-          const userRec = await pb.collection('users').getFirstListItem(`name="${order.assignedCarpenter}"`, { $autoCancel: false });
+          const userRec = await pb.collection('users').getFirstListItem(`name="${escapePocketBaseFilterString(order.assignedCarpenter)}"`, { $autoCancel: false });
           if (userRec) pbFields.assigned_carpenter = userRec.id;
         } catch (e) {
           // PocketBase collection rules block listing — silent fail, name is still saved in assigned_carpenter_name
@@ -2102,7 +2103,9 @@ async function syncCarpentersFromPocketBase() {
 
       if (!hasEmail && !hasPhone) {
         try {
-          const tempPass = 'carpenter123'; // Set default password for easy login
+          const tempPass = (typeof crypto !== 'undefined' && crypto.randomUUID)
+            ? crypto.randomUUID().replace(/-/g, '')
+            : `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`;
           const generatedEmail = carp.email || `${cleanPhone || Date.now()}@timberflow.in`;
           const created = await pb.collection('users').create({
             username: cleanPhone || `carp_${Date.now()}`,
@@ -2396,7 +2399,7 @@ async function processSyncQueue() {
         if (op.type === 'upsert_order') {
           await syncOrderToPocketBase(op.data.orderId, op.data);
         } else if (op.type === 'delete_order') {
-          const rec = await pb.collection('orders').getFirstListItem(`order_id="${op.data.orderId}"`);
+          const rec = await pb.collection('orders').getFirstListItem(`order_id="${escapePocketBaseFilterString(op.data.orderId)}"`);
           if (rec) await pb.collection('orders').delete(rec.id);
         } else if (op.type === 'upsert_carpenter') {
           await syncCarpenterPincodesToPocketBase(op.data.id, op.data.pincodes);
@@ -3054,16 +3057,17 @@ export async function verifyOrderOtp(orderId, code) {
   return { verified: false, error: 'Incorrect verification code. Please check details.' };
 }
 
-export async function fetchPublicOrderTracking(orderId) {
+export async function fetchPublicOrderTracking(orderId, token = '') {
   if (!orderId || !navigator.onLine) return null;
   try {
-    return await pb.send(`/api/timberflow/track/${encodeURIComponent(orderId)}`, { method: 'GET', $autoCancel: false });
+    const query = token ? `?token=${encodeURIComponent(token)}` : '';
+    return await pb.send(`/api/timberflow/track/${encodeURIComponent(orderId)}${query}`, { method: 'GET', $autoCancel: false });
   } catch {
     return null;
   }
 }
 
-export async function reschedulePublicOrder(orderId, { promiseDate, slotWindow }) {
+export async function reschedulePublicOrder(orderId, { promiseDate, slotWindow, trackingToken = '' }) {
   if (!orderId || !promiseDate || !slotWindow) {
     return { rescheduled: false, error: 'Please choose both a date and a time slot.' };
   }
@@ -3071,7 +3075,7 @@ export async function reschedulePublicOrder(orderId, { promiseDate, slotWindow }
     try {
       const res = await pb.send(`/api/timberflow/track/${encodeURIComponent(orderId)}/reschedule`, {
         method: 'POST',
-        body: { promiseDate, slotWindow },
+        body: { promiseDate, slotWindow, trackingToken },
         $autoCancel: false,
       });
       if (res?.rescheduled) {

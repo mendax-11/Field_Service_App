@@ -168,7 +168,7 @@ const n8nBlueprintJSON = JSON.stringify({
         "url": "https://assembly.vikifurniture.com:8090/api/collections/users/auth-with-password",
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "{\n  \"identity\": \"n8n.client@service.com\",\n  \"password\": \"n8nSecretApiKeyPass123!\"\n}"
+        "jsonBody": "{\n  \"identity\": \"n8n.client@service.com\",\n  \"password\": \"REPLACE_WITH_N8N_SERVICE_PASSWORD\"\n}"
       },
       "id": "a90b1c0e-4361-4de6-9ab8-cdb5d1fe6720",
       "name": "Get PocketBase Auth Token",
