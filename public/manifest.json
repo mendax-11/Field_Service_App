@@ -1,6 +1,6 @@
 {
-  "name": "TimberFlow Field Service",
-  "short_name": "TimberFlow",
+  "name": "VikiField Service",
+  "short_name": "VikiField",
   "description": "Field Service Management for furniture assembly technicians",
   "start_url": "/",
   "scope": "/",

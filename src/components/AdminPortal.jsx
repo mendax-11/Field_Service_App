@@ -1623,7 +1623,7 @@ export default function AdminPortal() {
             <ClipboardList size={22} className="logo-accent" />
           </div>
           <div>
-            <h2>TimberFlow</h2>
+            <h2>VikiField</h2>
             <span className="subtitle">Field Service Administration</span>
           </div>
         </div>

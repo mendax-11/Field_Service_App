@@ -7,7 +7,7 @@ import { setActiveUser, setUserRole, authenticateUser, pb, fsaQueries } from './
 import { getSessionUser } from './auth/session';
 import { useQuery } from '@tanstack/react-query';
 
-import { LogOut, ClipboardList, Shield, Eye, EyeOff, Wifi, WifiOff, Lock, Smartphone, Monitor } from 'lucide-react';
+import { LogOut, Shield, Eye, EyeOff, Wifi, WifiOff, Lock, Smartphone, Monitor } from 'lucide-react';
 
 
 export default function App() {
@@ -135,10 +135,10 @@ export default function App() {
       <div className="login-screen-wrapper">
         <div className="login-glass-card">
           <div className="login-header">
-            <div className="login-header-icon">
-              <ClipboardList size={30} style={{ color: '#ffffff' }} />
+            <div className="login-header-icon" style={{ background: 'transparent', boxShadow: 'none', padding: 0 }}>
+              <img src="/favicon.svg" alt="VikiField logo" style={{ width: 56, height: 56, borderRadius: 14 }} />
             </div>
-            <h2>TimberFlow Link</h2>
+            <h2>VikiField</h2>
             <p>Field Assembly &amp; Payout System</p>
             <div className={`login-online-badge ${backendAvailable ? 'online' : 'offline'}`}>
               {backendAvailable === null ? <><Wifi size={11} /> Connecting...</> : backendAvailable ? <><Wifi size={11} /> Server Mode</> : <><WifiOff size={11} /> Demo Mode</>}

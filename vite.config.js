@@ -10,8 +10,8 @@ export default defineConfig({
       registerType: 'autoUpdate',
       includeAssets: ['favicon.svg', 'icons.svg', 'icons/*.png'],
       manifest: {
-        name: 'TimberFlow Field Service',
-        short_name: 'TimberFlow',
+        name: 'VikiField Service',
+        short_name: 'VikiField',
         description: 'Field Service Management for furniture assembly technicians',
         theme_color: '#0f172a',
         background_color: '#0f172a',

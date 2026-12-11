@@ -291,7 +291,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
     refetchJobs();
     
     const trackLink = `${window.location.origin}${window.location.pathname}?track=${jobId}`;
-    const msg = `Hi ${currentJob.customerName}, your TimberFlow technician ${carpenterName} is on the way. ETA: 25 mins. Live tracking: ${trackLink}`;
+    const msg = `Hi ${currentJob.customerName}, your VikiField technician ${carpenterName} is on the way. ETA: 25 mins. Live tracking: ${trackLink}`;
     const rawPhone = currentJob.customerPhone || currentJob.customer_phone || currentJob.customer_number || '';
     
     showCustomerMessageNotification({
@@ -802,7 +802,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
     
     const link = type === 'product' ? prodLink : sellLink;
     
-    const text = `Hi ${currentJob.customerName}, thank you for choosing TimberFlow for your furniture assembly! 😊
+    const text = `Hi ${currentJob.customerName}, thank you for choosing VikiField for your furniture assembly! 😊
 
 Could you please take a moment to share your feedback on the ${type === 'product' ? 'product' : 'seller/service'}?
 
@@ -826,7 +826,7 @@ Your review helps us serve you better. Thank you!`;
     const prodLink = job.productReviewLink || job.product_review_link || '';
     const sellLink = job.sellerReviewLink || job.seller_review_link || '';
     
-    const text = `Hi ${job.customerName}, thank you for choosing TimberFlow for your furniture assembly! 😊
+    const text = `Hi ${job.customerName}, thank you for choosing VikiField for your furniture assembly! 😊
 
 Could you please take a moment to share your feedback?
 
@@ -1133,7 +1133,7 @@ Your review helps us serve you better. Thank you!`;
           <div className="header-brand">
             <div className="welcome-avatar">{(carpenterName || 'C').charAt(0).toUpperCase()}</div>
             <div className="header-brand-text">
-              <h1>TimberFlow</h1>
+              <h1>VikiField</h1>
               <div className="header-status-sub">
                 <span className={`header-net-dot ${isOnline ? 'online' : 'offline'}`} />
                 <span>{isOnline ? 'Online' : 'Offline'}</span>
@@ -1193,7 +1193,7 @@ Your review helps us serve you better. Thank you!`;
         {showInstallBanner && !directJobId && (
           <div className="pwa-banner">
             <div className="pwa-banner-text">
-              <strong>Install TimberFlow App</strong>
+              <strong>Install VikiField App</strong>
               <span>
                 {isIos
                   ? 'Tap Share in Safari, then "Add to Home Screen".'
