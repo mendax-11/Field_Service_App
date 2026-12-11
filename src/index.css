@@ -448,14 +448,11 @@ html {
 }
 
 @media (max-width: 1024px) {
-  html {
-    font-size: 20px; /* Base 20px scales all rem values up by 25% on mobile */
-  }
-
   .mobile-simulator-layout {
     padding: 0 !important;
     background: transparent !important;
     min-height: 100vh !important;
+    min-height: 100dvh !important;
     height: 100% !important;
     display: block !important;
   }
@@ -480,19 +477,27 @@ html {
     height: 100% !important;
     flex: 1 1 auto !important;
   }
-  
-  /* Force Lucide icons to scale with the new larger text on mobile */
-  .mobile-screen-content svg.lucide {
-    width: 1.35em !important;
-    height: 1.35em !important;
+
+  /* Prevent iOS Safari auto-zoom on input focus (>= 16px) & improve login ergonomics */
+  .login-screen-wrapper {
+    min-height: 100dvh;
+    padding: calc(16px + env(safe-area-inset-top, 0px)) 16px calc(24px + env(safe-area-inset-bottom, 0px));
+    align-items: flex-start;
   }
-  
-  /* Scale up Login Screen text since it uses px instead of rem */
-  .login-header h2 { font-size: 34px !important; }
-  .login-header p { font-size: 16px !important; }
-  .form-group-login label { font-size: 14px !important; }
-  .login-input { font-size: 18px !important; padding: 16px !important; }
-  .btn-login { font-size: 18px !important; padding: 16px !important; }
+  .login-glass-card {
+    padding: 24px 20px;
+    border-radius: 20px;
+  }
+  .login-input,
+  .carpenter-app-container input,
+  .carpenter-app-container select,
+  .carpenter-app-container textarea {
+    font-size: 16px !important;
+  }
+  .btn-login-submit {
+    min-height: 48px;
+    font-size: 16px;
+  }
 }
 
 /* Custom scrollbars inside grid */

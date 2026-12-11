@@ -30,6 +30,10 @@ export default function App() {
 
   const [trackOrderId] = useState(() => new URLSearchParams(window.location.search).get('track'));
   const [directJobId] = useState(() => new URLSearchParams(window.location.search).get('job'));
+  const [initialCarpenterTab] = useState(() => {
+    const view = new URLSearchParams(window.location.search).get('view');
+    return ['dashboard', 'jobs', 'wallet'].includes(view) ? view : 'dashboard';
+  });
 
   // Load session from pb on mount
   useEffect(() => {
@@ -301,14 +305,14 @@ export default function App() {
           <div className="mobile-simulator-layout">
             <div className="mobile-phone-frame">
               <div className="mobile-screen-content">
-                <CarpenterPortal carpenterName={user.name} isSimulator={true} onLogout={handleLogout} />
+                <CarpenterPortal carpenterName={user.name} initialTab={initialCarpenterTab} isSimulator={true} onLogout={handleLogout} />
               </div>
             </div>
           </div>
         ) : (
           /* Render Carpenter Mobile App full screen for desktop users */
           <div style={{ minHeight: 'calc(100vh - 50px)', background: 'var(--slate-950)' }}>
-            <CarpenterPortal carpenterName={user.name} isSimulator={false} onLogout={handleLogout} />
+            <CarpenterPortal carpenterName={user.name} initialTab={initialCarpenterTab} isSimulator={false} onLogout={handleLogout} />
           </div>
         )
       ) : (

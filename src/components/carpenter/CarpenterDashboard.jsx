@@ -1,4 +1,4 @@
-﻿import { Briefcase, CheckCircle, IndianRupee, Calendar, MapPin, ChevronRight, TrendingUp } from 'lucide-react';
+﻿import { Briefcase, CheckCircle, IndianRupee, Calendar, MapPin, ChevronRight, TrendingUp, Navigation, Phone } from 'lucide-react';
 import { isActiveOrder } from '../../utils/stateManager';
 import { getDeliveryTiming } from '../../utils/deliveryTiming';
 
@@ -11,6 +11,9 @@ export default function CarpenterDashboard({ availability, setAvailability, jobs
   const totalJobs = allAssigned.length;
   const completionRate = totalJobs > 0 ? Math.round((completedJobs.length / totalJobs) * 100) : 0;
   const rateColor = completionRate >= 90 ? 'var(--success)' : completionRate >= 70 ? 'var(--warning, #f59e0b)' : 'var(--danger, #ef4444)';
+  const upNextJob = activeJobs.find(j => j.jobStatus === 'In Progress') || activeJobs[0] || null;
+  const upNextPhone = upNextJob?.customerPhone || upNextJob?.customer_phone || upNextJob?.customer_number || '';
+  const upNextAddress = [upNextJob?.customerAddress || upNextJob?.customer_address, upNextJob?.city].filter(Boolean).join(', ');
 
   return (
     <div className="carpenter-dashboard-tab animate-fade-in">
@@ -71,6 +74,61 @@ export default function CarpenterDashboard({ availability, setAvailability, jobs
           <span className="stat-lbl">Earnings</span>
         </div>
       </div>
+
+      {/* Up Next Hero Card */}
+      {upNextJob && (
+        <div className="up-next-card">
+          <div className="up-next-top">
+            <span className="up-next-label">
+              {upNextJob.jobStatus === 'In Progress' ? 'In Progress Now' : 'Up Next'}
+            </span>
+            <span className={`status-pill ${upNextJob.jobStatus.toLowerCase().replace(/ /g, '-')}`}>
+              {upNextJob.jobStatus}
+            </span>
+          </div>
+          <div>
+            <h4 style={{ margin: '0 0 4px 0', fontSize: '1rem', fontWeight: 800 }}>
+              {upNextJob.customerName}
+            </h4>
+            <p style={{ margin: '0 0 4px 0', fontSize: '0.8rem', color: 'var(--text-muted)' }}>
+              {upNextJob.productName || upNextJob.sku} • Payout ₹{upNextJob.payout}
+            </p>
+            {upNextAddress && (
+              <div className="address-row" style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+                <MapPin size={12} />
+                <span>{upNextAddress}</span>
+              </div>
+            )}
+          </div>
+          <div className="up-next-actions">
+            {upNextAddress && (
+              <a
+                href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(upNextAddress)}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="up-next-btn"
+              >
+                <Navigation size={14} />
+                <span>Navigate</span>
+              </a>
+            )}
+            {upNextPhone && (
+              <a href={`tel:${upNextPhone}`} className="up-next-btn">
+                <Phone size={14} />
+                <span>Call</span>
+              </a>
+            )}
+            <button
+              type="button"
+              className="up-next-btn primary"
+              onClick={() => { setActiveTab('jobs'); setSelectedJobId(upNextJob.id); }}
+            >
+              <span>Open</span>
+              <ChevronRight size={14} />
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Today''s Schedule Agenda */}
       <div className="agenda-section">

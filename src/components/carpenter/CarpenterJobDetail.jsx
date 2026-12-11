@@ -1,6 +1,7 @@
+import { useState } from 'react';
 import { 
   ArrowLeft, AlertTriangle, MapPin, Smartphone, Navigation, 
-  Send, CheckSquare, Camera, IndianRupee, MessageCircle, CheckCircle, AlertCircle, FileText
+  Send, CheckSquare, Camera, IndianRupee, MessageCircle, CheckCircle, AlertCircle, FileText, X
 } from 'lucide-react';
 import SignatureCanvas from '../SignatureCanvas';
 import UpiQrCode from '../UpiQrCode';
@@ -27,6 +28,7 @@ export default function CarpenterJobDetail({
   collectionMode = 'UPI', setCollectionMode, upiTransactionRef = '', setUpiTransactionRef,
   carpenterUpiId = ''
 }) {
+  const [lightboxImage, setLightboxImage] = useState(null);
   const checklist = Array.isArray(job.checklist) ? job.checklist : [];
   const isChecklistVisible = job.status !== 'Completed' && checklist.length > 0;
   const isChecklistFinished = checklist.length > 0 && checklist.every((i) => i.checked);
@@ -66,28 +68,51 @@ export default function CarpenterJobDetail({
 
   return (
     <>
-      {/* Header with Back button */}
-      <div className="job-detail-header">
-        {!directJobId && (
-          <button 
-            type="button" 
-            onClick={() => {
-              window.history.back();
-              setEnteredOtp('');
-              setOtpError('');
-            }} 
-            className="btn-back-link"
-          >
-            <ArrowLeft size={20} />
-          </button>
-        )}
-        <div className="job-detail-title-block">
-          <h2>{job.id} - Details</h2>
-          <p>{getMaskedValue(customerName, 'name', job)}</p>
+      {/* Sticky Header with Back button & 4-Step Progress */}
+      <div className="job-detail-sticky-header">
+        <div className="job-detail-header">
+          {!directJobId && (
+            <button 
+              type="button" 
+              onClick={() => {
+                window.history.back();
+                setEnteredOtp('');
+                setOtpError('');
+              }} 
+              className="btn-back-link"
+              style={{ minWidth: '44px', minHeight: '44px', display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}
+            >
+              <ArrowLeft size={20} />
+            </button>
+          )}
+          <div className="job-detail-title-block">
+            <h2>{job.id} - Details</h2>
+            <p>{getMaskedValue(customerName, 'name', job)}</p>
+          </div>
+          <span className={`status-badge ${job.status.toLowerCase().replace(/\s+/g, '-')}`}>
+            {job.status}
+          </span>
         </div>
-        <span className={`status-badge ${job.status.toLowerCase().replace(/\s+/g, '-')}`}>
-          {job.status}
-        </span>
+        <div className="job-step-progress" aria-label="Job completion progress">
+          {[
+            { step: 1, label: '1. Transit' },
+            { step: 2, label: '2. Work' },
+            { step: 3, label: '3. OTP' },
+            { step: 4, label: '4. Sign' },
+          ].map((item) => {
+            const stateClass = job.status === 'Completed' || currentWizardStep > item.step
+              ? 'done'
+              : currentWizardStep === item.step
+                ? 'current'
+                : '';
+            return (
+              <div key={item.step} className={`job-step-pill ${stateClass}`}>
+                <div className="job-step-bar" />
+                <span>{item.label}</span>
+              </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Product Visual Card & reference links */}
@@ -95,7 +120,7 @@ export default function CarpenterJobDetail({
         <button
           type="button"
           className="product-hero-img-button"
-          onClick={() => productImageUrl && window.open(productImageUrl, '_blank', 'noopener,noreferrer')}
+          onClick={() => productImageUrl && setLightboxImage({ url: productImageUrl, caption: job.productName || job.id })}
           aria-label={`Open product image for ${job.productName}`}
         >
           <img 
@@ -1045,47 +1070,57 @@ export default function CarpenterJobDetail({
       </div>
 
       {job.status !== 'Completed' && (
-        <div style={{
-          position: 'sticky',
-          bottom: '8px',
-          zIndex: 30,
-          marginTop: '12px',
-          padding: '10px 12px',
-          borderRadius: '12px',
-          background: 'rgba(15, 23, 42, 0.95)',
-          border: '1px solid rgba(59, 130, 246, 0.4)',
-          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.45)',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
-        }}>
-          <div style={{ fontSize: '0.72rem', color: '#cbd5e1' }}>
-            <strong>Step {currentWizardStep} of 4:</strong>{' '}
-            {currentWizardStep === 1 && 'Start Transit'}
-            {currentWizardStep === 2 && 'Complete Checklist & Photos'}
-            {currentWizardStep === 3 && 'Collect Payment & Verify OTP'}
-            {currentWizardStep === 4 && 'Capture Customer Signature'}
+        <div className="job-sticky-cta-bar">
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px' }}>
+            <div style={{ fontSize: '0.76rem', color: 'var(--text-muted)' }}>
+              <strong style={{ color: 'var(--text-main)' }}>Step {currentWizardStep} of 4:</strong>{' '}
+              {currentWizardStep === 1 && 'Start Transit'}
+              {currentWizardStep === 2 && 'Complete Checklist & Photos'}
+              {currentWizardStep === 3 && 'Collect Payment & Verify OTP'}
+              {currentWizardStep === 4 && 'Capture Customer Signature'}
+            </div>
+            {currentWizardStep === 1 && (job.status === 'Assigned' || job.status === 'Accepted') && (
+              <button
+                type="button"
+                className="pwa-pill-btn"
+                style={{ minHeight: '44px', padding: '8px 14px', whiteSpace: 'nowrap' }}
+                onClick={handleStartTransit}
+              >
+                {t('im_on_my_way')}
+              </button>
+            )}
+            {currentWizardStep === 3 && !job.otpSent && (
+              <button
+                type="button"
+                className="pwa-pill-btn"
+                style={{ minHeight: '44px', padding: '8px 14px', whiteSpace: 'nowrap' }}
+                onClick={() => handleSendOtp(job.id)}
+              >
+                Send OTP
+              </button>
+            )}
           </div>
-          {currentWizardStep === 1 && (job.status === 'Assigned' || job.status === 'Accepted') && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ padding: '7px 12px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
-              onClick={handleStartTransit}
-            >
-              {t('im_on_my_way')}
-            </button>
-          )}
-          {currentWizardStep === 3 && !job.otpSent && (
-            <button
-              type="button"
-              className="btn btn-primary"
-              style={{ padding: '7px 12px', fontSize: '0.75rem', whiteSpace: 'nowrap' }}
-              onClick={() => handleSendOtp(job.id)}
-            >
-              Send OTP
-            </button>
+        </div>
+      )}
+
+      {lightboxImage && (
+        <div className="photo-lightbox-overlay" onClick={() => setLightboxImage(null)}>
+          <button
+            type="button"
+            className="photo-lightbox-close"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Close image preview"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.caption}
+            className="photo-lightbox-img"
+            onClick={(e) => e.stopPropagation()}
+          />
+          {lightboxImage.caption && (
+            <div className="photo-lightbox-caption">{lightboxImage.caption}</div>
           )}
         </div>
       )}

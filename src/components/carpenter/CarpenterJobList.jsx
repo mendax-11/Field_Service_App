@@ -1,9 +1,12 @@
-import { Clock, CheckCircle, IndianRupee, CheckSquare, User, MapPin, ChevronRight, RefreshCw, Image } from 'lucide-react';
-import { useState } from 'react';
+import { CheckSquare, User, MapPin, ChevronRight, RefreshCw, Image, Search, X } from 'lucide-react';
+import { useMemo, useState } from 'react';
 import { getDeliveryTiming } from '../../utils/deliveryTiming';
 
-export default function CarpenterJobList({ carpenterName, activeJobs, walletSummary, setSelectedJobId, refetchJobs }) {
+export default function CarpenterJobList({ activeJobs, setSelectedJobId, refetchJobs }) {
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [lightboxImage, setLightboxImage] = useState(null);
 
   const handleRefresh = async () => {
     if (refetchJobs) {
@@ -17,71 +20,95 @@ export default function CarpenterJobList({ carpenterName, activeJobs, walletSumm
     event.stopPropagation();
     const imageUrl = job.productImage || job.product_image_url || job.product_image;
     if (imageUrl) {
-      window.open(imageUrl, '_blank', 'noopener,noreferrer');
+      setLightboxImage({ url: imageUrl, caption: job.productName || job.id });
     }
   };
 
+  const filteredJobs = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return activeJobs.filter((j) => {
+      const deliveryStatus = (j.deliveryStatus || j.delivery_status || 'Pending').toLowerCase();
+      if (statusFilter === 'in-progress' && j.status !== 'In Progress') return false;
+      if (statusFilter === 'assigned' && j.status !== 'Assigned') return false;
+      if (statusFilter === 'delivered' && deliveryStatus !== 'delivered') return false;
+
+      if (!q) return true;
+      const haystack = [
+        j.id,
+        j.orderId,
+        j.productName,
+        j.customerName,
+        j.customerAddress,
+        j.customer_address,
+        j.pincode,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return haystack.includes(q);
+    });
+  }, [activeJobs, searchQuery, statusFilter]);
+
   return (
     <>
-      {/* Welcome card */}
-      <div className="dashboard-welcome">
-        <div className="welcome-text">
-          <h2>Hello, {carpenterName || 'Technician'}!</h2>
-          <p>Ready for today's carpentry assemblies?</p>
+      {/* Sticky Search & Filter Toolbar */}
+      <div className="jobs-toolbar">
+        <div className="jobs-search-row">
+          <div className="jobs-search-input-wrap">
+            <Search size={16} />
+            <input
+              type="search"
+              className="jobs-search-input"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Search order ID, customer, area..."
+              aria-label="Search work orders"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            className="btn-icon"
+            aria-label="Refresh work orders"
+            title="Refresh"
+            disabled={isRefreshing}
+          >
+            <RefreshCw size={16} className={isRefreshing ? 'spin-anim' : ''} />
+          </button>
         </div>
-      </div>
 
-      {/* Stats Cards */}
-      <div className="dashboard-stats-grid">
-        <div className="stat-card">
-          <div className="stat-icon-wrap primary">
-            <Clock size={16} />
-          </div>
-          <span className="stat-val">{activeJobs.length}</span>
-          <span className="stat-lbl">Active</span>
+        <div className="jobs-filter-chips">
+          {[
+            { id: 'all', label: `All (${activeJobs.length})` },
+            { id: 'in-progress', label: 'In Progress' },
+            { id: 'assigned', label: 'Assigned' },
+            { id: 'delivered', label: 'Delivered' },
+          ].map((chip) => (
+            <button
+              key={chip.id}
+              type="button"
+              className={`filter-chip ${statusFilter === chip.id ? 'active' : ''}`}
+              onClick={() => setStatusFilter(chip.id)}
+            >
+              {chip.label}
+            </button>
+          ))}
         </div>
-        <div className="stat-card">
-          <div className="stat-icon-wrap success">
-            <CheckCircle size={16} />
-          </div>
-          <span className="stat-val">{walletSummary.completedCount}</span>
-          <span className="stat-lbl">Completed</span>
-        </div>
-        <div className="stat-card">
-          <div className="stat-icon-wrap warning">
-            <IndianRupee size={16} />
-          </div>
-          <span className="stat-val">₹{walletSummary.totalEarnings}</span>
-          <span className="stat-lbl">Earnings</span>
-        </div>
-      </div>
-
-      {/* Jobs List Header */}
-      <div className="section-title-bar" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <div>
-          <h3>Today's Work Orders</h3>
-          <span>{activeJobs.length} jobs assigned</span>
-        </div>
-        <button 
-          onClick={handleRefresh} 
-          className="btn-action" 
-          style={{ padding: '6px 12px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.8rem' }}
-          disabled={isRefreshing}
-        >
-          <RefreshCw size={14} className={isRefreshing ? 'spin-anim' : ''} />
-          {isRefreshing ? 'Refreshing...' : 'Refresh'}
-        </button>
       </div>
 
       {/* Jobs Stack */}
       <div className="jobs-list-stack">
-        {activeJobs.length === 0 ? (
+        {filteredJobs.length === 0 ? (
           <div className="empty-view">
             <CheckSquare size={36} />
-            <p>No active jobs! Take a break or check with Dispatch.</p>
+            <p>
+              {activeJobs.length === 0
+                ? 'No active jobs! Take a break or check with Dispatch.'
+                : 'No jobs match your current search or filter.'}
+            </p>
           </div>
         ) : (
-          activeJobs.map(j => (
+          filteredJobs.map(j => (
             <div 
               key={j.id} 
               className="job-card" 
@@ -165,6 +192,28 @@ export default function CarpenterJobList({ carpenterName, activeJobs, walletSumm
           ))
         )}
       </div>
+
+      {lightboxImage && (
+        <div className="photo-lightbox-overlay" onClick={() => setLightboxImage(null)}>
+          <button
+            type="button"
+            className="photo-lightbox-close"
+            onClick={() => setLightboxImage(null)}
+            aria-label="Close image preview"
+          >
+            <X size={20} />
+          </button>
+          <img
+            src={lightboxImage.url}
+            alt={lightboxImage.caption}
+            className="photo-lightbox-img"
+            onClick={(e) => e.stopPropagation()}
+          />
+          {lightboxImage.caption && (
+            <div className="photo-lightbox-caption">{lightboxImage.caption}</div>
+          )}
+        </div>
+      )}
     </>
   );
 }

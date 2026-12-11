@@ -10,7 +10,11 @@ import {
   MessageCircle,
   Send,
   AlertTriangle,
-  LogOut
+  LogOut,
+  Settings,
+  Download,
+  X,
+  RefreshCw
 } from 'lucide-react';
 import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
 import { persistInstallationCommand } from '../services/operationalCommands';
@@ -18,6 +22,7 @@ import { useQuery } from '@tanstack/react-query';
 import { getTranslation } from '../utils/translations';
 import { captureAndStampPhoto } from '../utils/photoStamper';
 import { validateExpenseClaim } from '../domain/expenseGuardrails';
+import { usePwaInstall } from '../hooks/usePwaInstall';
 
 import './CarpenterPortal.css';
 
@@ -26,7 +31,17 @@ import CarpenterDashboard from './carpenter/CarpenterDashboard';
 import CarpenterJobList from './carpenter/CarpenterJobList';
 import CarpenterWallet from './carpenter/CarpenterWallet';
 import CarpenterJobDetail from './carpenter/CarpenterJobDetail';
-export default function CarpenterPortal({ carpenterName = 'John Carpenter', directJobId = null, onLogout }) {
+export default function CarpenterPortal({ carpenterName = 'John Carpenter', directJobId = null, initialTab = 'dashboard', onLogout }) {
+  const {
+    canInstall,
+    showInstallBanner,
+    isIos,
+    updateAvailable,
+    promptInstall,
+    dismissInstall,
+    applyUpdate,
+  } = usePwaInstall();
+  const [showSettingsSheet, setShowSettingsSheet] = useState(false);
   const [appLang, setAppLang] = useState(() => localStorage.getItem('fsa_carpenter_lang') || 'en');
   const t = (key) => getTranslation(appLang, key);
 
@@ -103,7 +118,7 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   };
   const [selectedJobId, setSelectedJobId] = useState(null);
   const [directJob, setDirectJob] = useState(null);
-  const [activeTab, setActiveTab] = useState('dashboard'); // 'dashboard' | 'jobs' | 'wallet'
+  const [activeTab, setActiveTab] = useState(initialTab); // 'dashboard' | 'jobs' | 'wallet'
   const [theme, setTheme] = useState(() => {
     const saved = localStorage.getItem('carpenter_app_theme');
     return saved || 'dark';
@@ -501,22 +516,6 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
       document.documentElement.classList.add('light-theme');
     } else {
       document.documentElement.classList.remove('light-theme');
-    }
-  };
-
-  // Reset Demo helper
-  const handleResetDemo = () => {
-    if (window.confirm("Are you sure you want to reset all job data to original mock values?")) {
-      stateManager.resetState();
-      refetchJobs();
-      setSelectedJobId(null);
-      setSmsNotification(null);
-      setEnteredOtp('');
-      setOtpError('');
-      setDamagePartName('');
-      setDamageNotes('');
-      setDamagePhotos([]);
-      setShowDamageForm(false);
     }
   };
 
@@ -1078,9 +1077,14 @@ Your review helps us serve you better. Thank you!`;
             <header className="app-header">
           <div className="header-brand">
             <div className="welcome-avatar">{(carpenterName || 'C').charAt(0).toUpperCase()}</div>
-            <div>
-              <h1>CarpentryPro</h1>
-              <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>Carpenter Portal</span>
+            <div className="header-brand-text">
+              <h1>TimberFlow</h1>
+              <div className="header-status-sub">
+                <span className={`header-net-dot ${isOnline ? 'online' : 'offline'}`} />
+                <span>{isOnline ? 'Online' : 'Offline'}</span>
+                {gpsActive && <span style={{ color: 'var(--success)', fontWeight: 700 }}>• GPS</span>}
+                {gpsError && <span style={{ color: 'var(--warning)', fontWeight: 700 }}>• No GPS</span>}
+              </div>
             </div>
           </div>
           <div className="header-actions">
@@ -1095,72 +1099,61 @@ Your review helps us serve you better. Thank you!`;
                 Sync: {syncStatus.pending} pending{syncStatus.failed ? `, ${syncStatus.failed} failed` : ''}{syncStatus.conflicts ? `, ${syncStatus.conflicts} conflict` : ''}
               </button>
             )}
-            {/* GPS Live Indicator */}
-            {gpsActive && (
-              <div className="gps-active-badge" title="Live location sharing active">
-                <span className="gps-pulse-dot"></span>
-                GPS
-              </div>
-            )}
-            {gpsError && (
-              <div className="gps-error-badge" title={gpsError}>
-                No GPS
-              </div>
-            )}
-            <button 
-              type="button" 
-              onClick={() => { setShowTutorial(true); setTutorialStep(0); }} 
-              className="btn-icon" 
-              title="Help / App Guide"
-              style={{
-                color: 'var(--color-info)',
-                marginRight: '2px'
-              }}
+            <button
+              type="button"
+              onClick={() => setShowSettingsSheet(true)}
+              className="btn-icon"
+              aria-label="Open settings and account menu"
+              title="Settings & Account"
             >
-              <HelpCircle size={16} />
+              <Settings size={18} />
             </button>
-            <button 
-              type="button" 
-              onClick={toggleTheme} 
-              className="btn-icon" 
-              title={t('toggle_theme')}
-              style={{ marginRight: '6px' }}
-            >
-              {theme === 'dark' ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            <button 
-              type="button" 
-              onClick={onLogout} 
-              className="btn-icon" 
-              title="Logout"
-              style={{ color: 'var(--danger)', marginRight: '6px' }}
-            >
-              <LogOut size={16} />
-            </button>
-            <select 
-              value={appLang} 
-              onChange={handleLanguageChange}
-              style={{
-                background: 'transparent',
-                color: 'var(--text-light)',
-                border: '1px solid rgba(255,255,255,0.2)',
-                borderRadius: '4px',
-                padding: '2px 4px',
-                fontSize: '11px',
-                marginLeft: '6px',
-                cursor: 'pointer'
-              }}
-            >
-              <option value="en" style={{color: '#000'}}>EN</option>
-              <option value="hi" style={{color: '#000'}}>HI</option>
-              <option value="ta" style={{color: '#000'}}>TA</option>
-              <option value="kn" style={{color: '#000'}}>KN</option>
-              <option value="te" style={{color: '#000'}}>TE</option>
-              <option value="mr" style={{color: '#000'}}>MR</option>
-            </select>
-
           </div>
         </header>
+
+        {updateAvailable && (
+          <div className="pwa-banner update">
+            <div className="pwa-banner-text">
+              <strong>App update ready</strong>
+              <span>Tap reload to get the latest fixes.</span>
+            </div>
+            <div className="pwa-banner-actions">
+              <button type="button" className="pwa-pill-btn" onClick={applyUpdate}>
+                <RefreshCw size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                Reload
+              </button>
+            </div>
+          </div>
+        )}
+
+        {showInstallBanner && !directJobId && (
+          <div className="pwa-banner">
+            <div className="pwa-banner-text">
+              <strong>Install TimberFlow App</strong>
+              <span>
+                {isIos
+                  ? 'Tap Share in Safari, then "Add to Home Screen".'
+                  : 'Add to home screen for faster offline field access.'}
+              </span>
+            </div>
+            <div className="pwa-banner-actions">
+              {canInstall && (
+                <button type="button" className="pwa-pill-btn" onClick={promptInstall}>
+                  <Download size={12} style={{ marginRight: 4, verticalAlign: '-1px' }} />
+                  Install
+                </button>
+              )}
+              <button
+                type="button"
+                className="pwa-dismiss-btn"
+                onClick={dismissInstall}
+                aria-label="Dismiss install prompt"
+              >
+                <X size={16} />
+              </button>
+            </div>
+          </div>
+        )}
 
         {!isOnline && (
           <div style={{
@@ -1346,9 +1339,6 @@ Your review helps us serve you better. Thank you!`;
           {activeTab === 'wallet' && !selectedJobId && (
             <CarpenterWallet
               walletSummary={walletSummary}
-              directJobId={directJobId}
-              handleResetDemo={handleResetDemo}
-              t={t}
             />
           )}
 
@@ -1549,7 +1539,12 @@ Your review helps us serve you better. Thank you!`;
                 setSelectedJobId(null); // Go back to list when tab toggles
               }}
             >
-              <CheckSquare size={18} />
+              <span className="nav-tab-icon-wrap">
+                <CheckSquare size={18} />
+                {activeJobs.length > 0 && (
+                  <span className="nav-badge-count">{activeJobs.length}</span>
+                )}
+              </span>
               <span>Jobs</span>
             </button>
             
@@ -1574,6 +1569,100 @@ Your review helps us serve you better. Thank you!`;
           setTutorialStep={setTutorialStep}
           appLang={appLang}
         />
+
+        {showSettingsSheet && (
+          <div className="settings-sheet-overlay" onClick={() => setShowSettingsSheet(false)}>
+            <div className="settings-sheet" onClick={(e) => e.stopPropagation()}>
+              <div className="settings-sheet-handle" />
+              <div className="settings-sheet-header">
+                <h3>{carpenterName}</h3>
+                <button
+                  type="button"
+                  className="btn-icon"
+                  onClick={() => setShowSettingsSheet(false)}
+                  aria-label="Close settings"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div>
+                <div className="settings-section-label">Language</div>
+                <div className="settings-lang-pills">
+                  {[
+                    { code: 'en', label: 'English' },
+                    { code: 'hi', label: 'हिंदी' },
+                    { code: 'ta', label: 'தமிழ்' },
+                    { code: 'kn', label: 'ಕನ್ನಡ' },
+                    { code: 'te', label: 'తెలుగు' },
+                    { code: 'mr', label: 'मराठी' },
+                  ].map((item) => (
+                    <button
+                      key={item.code}
+                      type="button"
+                      className={`settings-lang-pill ${appLang === item.code ? 'active' : ''}`}
+                      onClick={() => handleLanguageChange({ target: { value: item.code } })}
+                    >
+                      {item.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="settings-action-list">
+                <button
+                  type="button"
+                  className="settings-action-row"
+                  onClick={toggleTheme}
+                >
+                  <span>{theme === 'dark' ? 'Switch to Light Mode' : 'Switch to Dark Mode'}</span>
+                  {theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}
+                </button>
+
+                <button
+                  type="button"
+                  className="settings-action-row"
+                  onClick={() => {
+                    setShowSettingsSheet(false);
+                    setShowTutorial(true);
+                    setTutorialStep(0);
+                  }}
+                >
+                  <span>App Guide &amp; Tutorial</span>
+                  <HelpCircle size={18} />
+                </button>
+
+                {canInstall && (
+                  <button
+                    type="button"
+                    className="settings-action-row"
+                    onClick={async () => {
+                      await promptInstall();
+                      setShowSettingsSheet(false);
+                    }}
+                  >
+                    <span>Install App to Home Screen</span>
+                    <Download size={18} />
+                  </button>
+                )}
+
+                {onLogout && (
+                  <button
+                    type="button"
+                    className="settings-action-row danger"
+                    onClick={() => {
+                      setShowSettingsSheet(false);
+                      onLogout();
+                    }}
+                  >
+                    <span>{t('logout')}</span>
+                    <LogOut size={18} />
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
 
       </>
     )}

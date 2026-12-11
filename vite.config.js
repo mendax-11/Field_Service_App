@@ -17,6 +17,25 @@ export default defineConfig({
         background_color: '#0f172a',
         display: 'standalone',
         orientation: 'portrait-primary',
+        start_url: '/',
+        scope: '/',
+        categories: ['business', 'productivity'],
+        shortcuts: [
+          {
+            name: 'My Jobs',
+            short_name: 'Jobs',
+            description: 'View assigned assembly jobs',
+            url: '/?view=jobs',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+          },
+          {
+            name: 'Wallet & Payouts',
+            short_name: 'Wallet',
+            description: 'View earnings and payouts',
+            url: '/?view=wallet',
+            icons: [{ src: 'icons/icon-192.png', sizes: '192x192', type: 'image/png' }]
+          }
+        ],
         icons: [
           {
             src: 'icons/icon-192.png',

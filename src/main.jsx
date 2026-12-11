@@ -5,7 +5,17 @@ import './index.css'
 import App from './App.jsx'
 import { registerSW } from 'virtual:pwa-register'
 
-registerSW({ immediate: true })
+const updateSW = registerSW({
+  immediate: true,
+  onNeedRefresh() {
+    window.dispatchEvent(new CustomEvent('fsa_sw_update_ready'));
+  },
+  onOfflineReady() {
+    window.dispatchEvent(new CustomEvent('fsa_sw_offline_ready'));
+  },
+});
+
+window.__fsaUpdateSW = updateSW;
 
 const queryClient = new QueryClient()
 

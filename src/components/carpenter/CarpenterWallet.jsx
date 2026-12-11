@@ -5,13 +5,11 @@ import {
   Clock, 
   Banknote, 
   Filter, 
-  RotateCcw, 
-  LogOut, 
   Calendar,
   Sparkles
 } from 'lucide-react';
 
-export default function CarpenterWallet({ walletSummary, directJobId, handleResetDemo, t }) {
+export default function CarpenterWallet({ walletSummary }) {
   const [dateFilter, setDateFilter] = useState('all');
   const [statusFilter, setStatusFilter] = useState('all');
 
@@ -369,71 +367,6 @@ export default function CarpenterWallet({ walletSummary, directJobId, handleRese
           })
         )}
       </div>
-
-      {/* App Settings & Session Control */}
-      {!directJobId && (
-        <div style={{
-          marginTop: '12px',
-          padding: '14px',
-          background: 'var(--bg-card)',
-          borderRadius: '12px',
-          border: '1px solid var(--border-color)',
-          display: 'flex',
-          flexDirection: 'column',
-          gap: '10px'
-        }}>
-          <span style={{ fontSize: '0.75rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--text-muted)' }}>
-            App Session Settings
-          </span>
-          <div style={{ display: 'flex', gap: '10px' }}>
-            <button 
-              type="button" 
-              onClick={handleResetDemo} 
-              style={{
-                flex: 1,
-                padding: '9px 12px',
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                border: '1px solid var(--border-color)',
-                background: 'var(--bg-input)',
-                color: 'var(--text-main)',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px'
-              }}
-            >
-              <RotateCcw size={14} /> Reset Demo Data
-            </button>
-            <button 
-              type="button" 
-              onClick={() => {
-                localStorage.removeItem('fsa_logged_in_user');
-                window.location.reload();
-              }} 
-              style={{ 
-                flex: 1,
-                padding: '9px 12px',
-                fontSize: '0.78rem',
-                fontWeight: 600,
-                borderRadius: '8px',
-                background: 'rgba(239, 68, 68, 0.1)', 
-                border: '1px solid rgba(239, 68, 68, 0.25)', 
-                color: '#ef4444',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: '6px'
-              }}
-            >
-              <LogOut size={14} /> {t ? t('logout') : 'Logout'}
-            </button>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
