@@ -640,7 +640,7 @@ export const updateOrder = (orderId, updatedFields) => {
       && INSTALLATION_STATES.includes(oldStatus)
       && INSTALLATION_STATES.includes(newStatus)) {
       validateInstallationTransition(oldStatus, newStatus, {
-        otpVerified: updatedFields.otpVerified ?? o.otpVerified,
+        otpVerified: Boolean(updatedFields.otpVerified ?? updatedFields.otp_verified ?? o.otpVerified ?? o.otp_verified),
       });
     }
     

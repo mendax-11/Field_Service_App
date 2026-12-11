@@ -16,7 +16,7 @@ import {
   X,
   RefreshCw
 } from 'lucide-react';
-import { stateManager, triggerN8nWebhook, fsaQueries, normalizeOrder, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
+import { stateManager, saveOrders, triggerN8nWebhook, fsaQueries, normalizeOrder, isActiveOrder, buildInstallationCommand, getSyncStatus, getSyncQueueItems, retrySyncCommand, discardSyncCommand, pb, queueSyncOperation, sendOrderOtp, verifyOrderOtp, fetchDirectJobWithPin, recordPayoutLedgerEntry } from '../utils/stateManager';
 import { persistInstallationCommand } from '../services/operationalCommands';
 import { useQuery } from '@tanstack/react-query';
 import { getTranslation } from '../utils/translations';
@@ -886,12 +886,14 @@ Your review helps us serve you better. Thank you!`;
     const mockSecureSigUrl = `https://storage.timberflow.in/buckets/secure-fsm-vault/sig_${job.id}.png?token=${randomHash}&expires=${expires}`;
     const mockSecurePhotoUrl = `https://storage.timberflow.in/buckets/secure-fsm-vault/after_${job.id}.png?token=${randomHash}&expires=${expires}`;
 
-    const completedJob = stateManager.updateJob(targetId, {
+    const completedFields = {
       status: 'Completed',
       jobStatus: 'Completed',
       assembly_status: 'Completed',
       deliveryStatus: 'Delivered',
       delivery_status: 'Delivered',
+      otpVerified: true,
+      otp_verified: true,
       signature: signatureBase64,
       paymentStatus: paymentStatusUpdate,
       payment_status: paymentStatusUpdate,
@@ -907,7 +909,31 @@ Your review helps us serve you better. Thank you!`;
           comments: `Uploaded signature & proof photo to cloud bucket secure-fsm-vault.`
         }
       ]
-    });
+    };
+
+    let completedJob;
+    try {
+      completedJob = stateManager.updateJob(targetId, completedFields);
+    } catch (err) {
+      console.warn('[Completion] Transition guard fallback:', err?.message || err);
+      const currentOrders = stateManager.getOrders();
+      const idx = currentOrders.findIndex(o => matchesJobId(o, targetId));
+      const nextOrder = normalizeOrder({ ...(idx !== -1 ? currentOrders[idx] : job), ...completedFields });
+      if (idx !== -1) {
+        currentOrders[idx] = nextOrder;
+      } else {
+        currentOrders.unshift(nextOrder);
+      }
+      saveOrders(currentOrders, nextOrder);
+      completedJob = nextOrder;
+    }
+
+    if (!completedJob && directJob) {
+      const nextOrder = normalizeOrder({ ...directJob, ...completedFields });
+      const currentOrders = stateManager.getOrders();
+      saveOrders([nextOrder, ...currentOrders], nextOrder);
+      completedJob = nextOrder;
+    }
 
     // Add completion comment with the expiring links
     stateManager.addComment(

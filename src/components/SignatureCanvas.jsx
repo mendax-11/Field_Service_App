@@ -110,14 +110,10 @@ export default function SignatureCanvas({ onSave, onCancel }) {
       tempCtx.fillRect(0, 0, tempCanvas.width, tempCanvas.height);
       tempCtx.drawImage(canvas, 0, 0);
       const dataUrl = tempCanvas.toDataURL('image/png');
-      tempCanvas.toBlob((blob) => {
-        onSave(dataUrl, blob);
-      }, 'image/png');
+      onSave(dataUrl);
     } else {
       const dataUrl = canvas.toDataURL('image/png');
-      canvas.toBlob((blob) => {
-        onSave(dataUrl, blob);
-      }, 'image/png');
+      onSave(dataUrl);
     }
   };
 
