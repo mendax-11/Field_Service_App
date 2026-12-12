@@ -69,6 +69,10 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
   const [slotWindow, setSlotWindow] = useState(order.slotWindow || order.slot_window || '');
   const [lat, setLat] = useState(order.lat ?? '');
   const [lng, setLng] = useState(order.lng ?? '');
+  const [selfInstall, setSelfInstall] = useState(Boolean(order.selfInstall || order.self_install));
+  const [selfInstallPayout, setSelfInstallPayout] = useState(String(order.payout ?? order.assembly_payout ?? 0));
+  const [customerUpiId, setCustomerUpiId] = useState(order.customerUpiId || order.customer_upi_id || '');
+  const [payoutReference, setPayoutReference] = useState(order.payoutReference || order.payout_reference || '');
   const [evidenceOverride, setEvidenceOverride] = useState(null);
   const [lightboxPhoto, setLightboxPhoto] = useState(null);
 
@@ -433,20 +437,34 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
   };
 
   const handleSaveFieldChanges = () => {
-    const nextJobStatus = assignedCarpenter ? jobStatus : 'Unassigned';
+    const nextJobStatus = selfInstall
+      ? (jobStatus === 'Unassigned' ? 'In Progress' : jobStatus)
+      : (assignedCarpenter ? jobStatus : 'Unassigned');
 
-    if (assignedCarpenter && !isActiveOrder({ ...order, assignedCarpenter, jobStatus: nextJobStatus, deliveryStatus })) {
+    if (!selfInstall && assignedCarpenter && !isActiveOrder({ ...order, assignedCarpenter, jobStatus: nextJobStatus, deliveryStatus })) {
       showToast('This order is cancelled, completed, or archived and cannot be assigned to a technician.', 'warning');
       return;
     }
 
+    const normalizedSelfPayout = Number(selfInstallPayout || 0);
     const updatedFields = {
-      assignedCarpenter: assignedCarpenter || null,
+      assignedCarpenter: selfInstall ? null : (assignedCarpenter || null),
       jobStatus: nextJobStatus,
       deliveryStatus,
       paymentStatus,
-      assignmentHold: !assignedCarpenter,
-      assignment_hold: !assignedCarpenter,
+      assignmentHold: selfInstall ? false : !assignedCarpenter,
+      assignment_hold: selfInstall ? false : !assignedCarpenter,
+      selfInstall,
+      self_install: selfInstall,
+      payoutRecipient: selfInstall ? 'Customer' : 'Technician',
+      payout_recipient: selfInstall ? 'Customer' : 'Technician',
+      customerUpiId: customerUpiId.trim(),
+      customer_upi_id: customerUpiId.trim(),
+      payoutReference: payoutReference.trim(),
+      payout_reference: payoutReference.trim(),
+      ...(selfInstall && !Number.isNaN(normalizedSelfPayout) && normalizedSelfPayout >= 0
+        ? { payout: normalizedSelfPayout, payoutAmount: normalizedSelfPayout, assembly_payout: normalizedSelfPayout }
+        : {}),
       customerName: customerName.trim(),
       customerPhone: customerPhone.trim(),
       customerAddress: customerAddress.trim(),
@@ -509,6 +527,55 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
     updateOrder(order.orderId, updatedFields);
     onUpdate();
     showToast('Order details updated successfully!', 'success');
+  };
+
+  const handleCompleteSelfInstall = () => {
+    const normalizedSelfPayout = Math.max(0, Number(selfInstallPayout || 0));
+    const nextPaymentStatus = paymentStatus === 'Paid' ? 'Paid' : 'Pending Payout';
+    const timestamp = new Date().toISOString();
+    const existingLogs = order.auditLogs || [];
+    const updatedFields = {
+      assignedCarpenter: null,
+      assigned_carpenter: null,
+      assigned_carpenter_name: '',
+      selfInstall: true,
+      self_install: true,
+      payoutRecipient: 'Customer',
+      payout_recipient: 'Customer',
+      jobStatus: 'Completed',
+      status: 'Completed',
+      assembly_status: 'Completed',
+      otpVerified: true,
+      otp_verified: true,
+      assignmentHold: false,
+      assignment_hold: false,
+      paymentStatus: nextPaymentStatus,
+      payment_status: nextPaymentStatus,
+      payout: normalizedSelfPayout,
+      payoutAmount: normalizedSelfPayout,
+      assembly_payout: normalizedSelfPayout,
+      customerUpiId: customerUpiId.trim(),
+      customer_upi_id: customerUpiId.trim(),
+      payoutReference: payoutReference.trim(),
+      payout_reference: payoutReference.trim(),
+      auditLogs: [
+        ...existingLogs,
+        {
+          timestamp,
+          action: 'Customer Self-Installation Completed',
+          user: userRole,
+          comments: `Marked complete for direct customer reimbursement of ₹${normalizedSelfPayout}${customerUpiId.trim() ? ` (UPI: ${customerUpiId.trim()})` : ''}.`,
+        },
+      ],
+    };
+
+    setSelfInstall(true);
+    setAssignedCarpenter('');
+    setJobStatus('Completed');
+    setPaymentStatus(nextPaymentStatus);
+    updateOrder(order.orderId, updatedFields);
+    onUpdate();
+    showToast('Marked as Customer Self-Installation Completed. Ready for customer reimbursement!', 'success');
   };
 
   // Resolve Extra Charge claim (Approve or Reject)
@@ -828,8 +895,16 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                     </div>
                     <div className="info-row">
                       <span className="label">Assigned Carpenter:</span>
-                      <span className="value">{order.assignedCarpenter || 'Unassigned'}</span>
+                      <span className="value">
+                        {order.selfInstall ? 'Customer Self-Installation' : (order.assignedCarpenter || 'Unassigned')}
+                      </span>
                     </div>
+                    {order.selfInstall && order.customerUpiId && (
+                      <div className="info-row">
+                        <span className="label">Customer UPI ID:</span>
+                        <span className="value font-mono">{order.customerUpiId}</span>
+                      </div>
+                    )}
                     <div className="info-row">
                       <span className="label">Payment Status:</span>
                       <span className="value">{order.paymentStatus}</span>
@@ -837,6 +912,80 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                   </>
                 ) : (
                   <div className="management-form">
+                    <div
+                      style={{
+                        padding: '10px 12px',
+                        borderRadius: '8px',
+                        border: selfInstall ? '1px solid rgba(59, 130, 246, 0.5)' : '1px solid var(--border-color)',
+                        background: selfInstall ? 'rgba(59, 130, 246, 0.08)' : 'rgba(255, 255, 255, 0.02)',
+                        marginBottom: '12px',
+                      }}
+                    >
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', fontWeight: 700, fontSize: '12px', margin: 0 }}>
+                        <input
+                          type="checkbox"
+                          checked={selfInstall}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setSelfInstall(checked);
+                            if (checked) {
+                              setAssignedCarpenter('');
+                              if (jobStatus === 'Unassigned') setJobStatus('In Progress');
+                            } else if (!assignedCarpenter && jobStatus === 'In Progress') {
+                              setJobStatus('Unassigned');
+                            }
+                          }}
+                          style={{ width: 'auto', margin: 0 }}
+                        />
+                        <span>Customer Self-Installation (No technician in area — pay customer directly)</span>
+                      </label>
+
+                      {selfInstall && (
+                        <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '10px' }}>
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label>Customer Reimbursement (₹)</label>
+                              <input
+                                type="number"
+                                min="0"
+                                value={selfInstallPayout}
+                                onChange={(e) => setSelfInstallPayout(e.target.value)}
+                              />
+                            </div>
+                            <div className="form-group" style={{ marginBottom: 0 }}>
+                              <label>Customer UPI ID (Optional)</label>
+                              <input
+                                type="text"
+                                placeholder="e.g. customer@upi"
+                                value={customerUpiId}
+                                onChange={(e) => setCustomerUpiId(e.target.value)}
+                              />
+                            </div>
+                          </div>
+                          <div className="form-group" style={{ marginBottom: 0 }}>
+                            <label>Payout / UTR Reference (Optional)</label>
+                            <input
+                              type="text"
+                              placeholder="e.g. UTR123456789"
+                              value={payoutReference}
+                              onChange={(e) => setPayoutReference(e.target.value)}
+                            />
+                          </div>
+                          {jobStatus !== 'Completed' && (
+                            <button
+                              type="button"
+                              className="btn-save-changes"
+                              style={{ marginTop: '4px', background: 'var(--color-success, #10b981)' }}
+                              onClick={handleCompleteSelfInstall}
+                            >
+                              Complete Self-Installation (No Customer Photo Required)
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </div>
+
+                    {!selfInstall && (
                     <div className="form-group">
                       <label>Assigned Carpenter</label>
                       <select 
@@ -979,6 +1128,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                         );
                       })()}
                     </div>
+                    )}
 
                     <div className="form-group">
                       <label>Job Status</label>

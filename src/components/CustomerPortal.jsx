@@ -46,6 +46,8 @@ export default function CustomerPortal({ orderId }) {
   const [rescheduleSlot, setRescheduleSlot] = useState('09:00-12:00');
   const [rescheduleFeedback, setRescheduleFeedback] = useState('');
   const [rescheduling, setRescheduling] = useState(false);
+  const [selfUpiInput, setSelfUpiInput] = useState('');
+  const [selfUpiSaved, setSelfUpiSaved] = useState(false);
   const [trackingToken] = useState(() => new URLSearchParams(window.location.search).get('token') || '');
   const { data: ordersData } = useQuery(fsaQueries.orders.all(1, 500));
   const { data: carpentersData = { items: [] } } = useQuery(fsaQueries.carpenters.all(1, 200));
@@ -410,8 +412,61 @@ export default function CustomerPortal({ orderId }) {
           </div>
         </div>
 
+        {/* Customer Self-Installation Card (Optional UPI submission) */}
+        {order.selfInstall && (
+          <div className="cp-card">
+            <h3 className="cp-card-title">Customer Self-Installation</h3>
+            <p style={{ margin: '0 0 10px 0', fontSize: '0.85rem', color: 'var(--text-muted, #94a3b8)', lineHeight: 1.45 }}>
+              {order.paymentStatus === 'Paid'
+                ? `Your self-installation reimbursement of ₹${order.payout || 0} has been paid${order.payoutReference ? ` (Ref: ${order.payoutReference})` : ''}.`
+                : `Arranged your own carpenter? Share your UPI ID below (optional) to receive your ₹${order.payout || 0} reimbursement.`}
+            </p>
+            {order.paymentStatus !== 'Paid' && (
+              <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
+                <input
+                  type="text"
+                  value={selfUpiInput || order.customerUpiId || ''}
+                  onChange={(e) => { setSelfUpiInput(e.target.value); setSelfUpiSaved(false); }}
+                  placeholder="Enter your UPI ID (e.g. name@upi)"
+                  style={{
+                    flex: 1,
+                    padding: '10px 12px',
+                    borderRadius: '8px',
+                    border: '1px solid rgba(148, 163, 184, 0.3)',
+                    background: 'rgba(15, 23, 42, 0.6)',
+                    color: '#f8fafc',
+                    fontSize: '0.85rem',
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const cleanUpi = (selfUpiInput || order.customerUpiId || '').trim();
+                    if (!cleanUpi) return;
+                    updateOrder(order.orderId, { customerUpiId: cleanUpi, customer_upi_id: cleanUpi });
+                    setOrder((prev) => (prev ? { ...prev, customerUpiId: cleanUpi, customer_upi_id: cleanUpi } : prev));
+                    setSelfUpiSaved(true);
+                  }}
+                  style={{
+                    padding: '10px 14px',
+                    borderRadius: '8px',
+                    border: 'none',
+                    background: '#3b82f6',
+                    color: '#ffffff',
+                    fontWeight: 700,
+                    fontSize: '0.82rem',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {selfUpiSaved ? 'Saved' : 'Save UPI'}
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Technician Card */}
-        {order.assignedCarpenter && (
+        {!order.selfInstall && order.assignedCarpenter && (
           <div className="cp-card cp-tech-card">
             <h3 className="cp-card-title">Your Technician</h3>
             <div className="cp-tech-row">
@@ -455,7 +510,7 @@ export default function CustomerPortal({ orderId }) {
         )}
 
         {/* Checklist Progress (public version) */}
-        {order.checklist && order.checklist.length > 0 && (
+        {!order.selfInstall && order.checklist && order.checklist.length > 0 && (
           <div className="cp-card">
             <h3 className="cp-card-title">Assembly Checklist</h3>
             <div className="cp-checklist">

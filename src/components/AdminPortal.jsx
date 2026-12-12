@@ -1122,10 +1122,10 @@ export default function AdminPortal() {
   // Payout Ledger Calculations (Super Admin Only)
   const getPayoutData = () => {
     const allOrders = getFilteredOrdersList();
-    return carpenters.map(carp => {
+    const carpenterLedgers = carpenters.map(carp => {
       // Find completed jobs assigned to this carpenter
       const completedJobs = allOrders.filter(
-        o => o.assignedCarpenter === carp.name && o.jobStatus === 'Completed' && (showArchivedPayouts || !o.archived)
+        o => !o.selfInstall && o.assignedCarpenter === carp.name && o.jobStatus === 'Completed' && (showArchivedPayouts || !o.archived)
       );
 
       // Sum payout of completed jobs that are still 'Unpaid' or 'Pending Payout'
@@ -1142,6 +1142,26 @@ export default function AdminPortal() {
         totalCompletedPayout
       };
     }).filter(carp => carp.completedJobs.length > 0);
+
+    const selfInstallJobs = allOrders.filter(
+      o => (o.selfInstall || o.self_install) && o.jobStatus === 'Completed' && (showArchivedPayouts || !o.archived)
+    );
+    if (selfInstallJobs.length > 0) {
+      const outstandingSelfInstall = selfInstallJobs
+        .filter(o => o.paymentStatus === 'Unpaid' || o.paymentStatus === 'Pending Payout')
+        .reduce((sum, o) => sum + o.payout, 0);
+      const totalSelfInstall = selfInstallJobs.reduce((sum, o) => sum + o.payout, 0);
+      carpenterLedgers.unshift({
+        id: 'customer-self-install',
+        name: 'Customer Self-Installation',
+        rank: 'Direct Customer Reimbursement',
+        completedJobs: selfInstallJobs,
+        outstandingPayout: outstandingSelfInstall,
+        totalCompletedPayout: totalSelfInstall
+      });
+    }
+
+    return carpenterLedgers;
   };
 
 
@@ -2686,7 +2706,11 @@ export default function AdminPortal() {
                                         )}
                                       </td>
                                       <td className="font-mono">{job.orderId}</td>
-                                      <td className="font-mono text-small">{job.sku.split('-').slice(1).join('-') || job.sku}</td>
+                                      <td className="font-mono text-small">
+                                        {carp.id === 'customer-self-install'
+                                          ? `${job.customerName || 'Customer'}${job.customerUpiId ? ` • ${job.customerUpiId}` : ''}`
+                                          : (job.sku.split('-').slice(1).join('-') || job.sku)}
+                                      </td>
                                       <td className="text-bold">₹{job.payout}</td>
                                       <td>
                                         <span className={`payment-badge ${job.paymentStatus.toLowerCase()}`}>

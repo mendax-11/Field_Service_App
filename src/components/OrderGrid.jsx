@@ -90,30 +90,42 @@ export default function OrderGrid({ refreshTrigger, onRefresh }) {
   };
 
   const handleQuickAssign = (orderId, carpenterName) => {
-    const nextStatus = carpenterName ? 'Assigned' : 'Unassigned';
+    const isSelfInstall = carpenterName === '__SELF_INSTALL__';
+    const nextCarpenter = isSelfInstall ? null : (carpenterName || null);
     const currentOrder = orders.find(o => o.orderId === orderId);
+    const nextStatus = isSelfInstall
+      ? (currentOrder?.jobStatus === 'Completed' ? 'Completed' : 'In Progress')
+      : (nextCarpenter ? 'Assigned' : 'Unassigned');
 
-    if (carpenterName && currentOrder && !isActiveOrder({ ...currentOrder, assignedCarpenter: carpenterName, jobStatus: nextStatus })) {
+    if (nextCarpenter && currentOrder && !isActiveOrder({ ...currentOrder, assignedCarpenter: nextCarpenter, jobStatus: nextStatus })) {
       alert('This order is cancelled, completed, or archived and cannot be assigned to a technician.');
       return;
     }
     
     // Resolve carpenter ID from the PocketBase fetched carpenters list
-    const matchedCarpenter = carpenters.find(c => c.name === carpenterName || c.username === carpenterName);
+    const matchedCarpenter = nextCarpenter
+      ? carpenters.find(c => c.name === nextCarpenter || c.username === nextCarpenter)
+      : null;
     const assignedCarpenterId = matchedCarpenter ? matchedCarpenter.id : null;
     
     const updatedFields = {
-      assignedCarpenter: carpenterName || null,
+      assignedCarpenter: nextCarpenter,
       assignedCarpenterId,
       jobStatus: nextStatus,
-      assignmentHold: !carpenterName,
-      assignment_hold: !carpenterName
+      assignmentHold: !isSelfInstall && !nextCarpenter,
+      assignment_hold: !isSelfInstall && !nextCarpenter,
+      selfInstall: isSelfInstall,
+      self_install: isSelfInstall,
+      payoutRecipient: isSelfInstall ? 'Customer' : 'Technician',
+      payout_recipient: isSelfInstall ? 'Customer' : 'Technician'
     };
 
     if (currentOrder) {
       const changes = [];
-      if (currentOrder.assignedCarpenter !== updatedFields.assignedCarpenter) {
-        changes.push(`Carpenter: ${currentOrder.assignedCarpenter || 'None'} -> ${updatedFields.assignedCarpenter || 'None'}`);
+      const prevAssignee = currentOrder.selfInstall ? 'Customer Self-Installation' : (currentOrder.assignedCarpenter || 'None');
+      const nextAssignee = isSelfInstall ? 'Customer Self-Installation' : (nextCarpenter || 'None');
+      if (prevAssignee !== nextAssignee) {
+        changes.push(`Assignee: ${prevAssignee} -> ${nextAssignee}`);
       }
       if (currentOrder.jobStatus !== updatedFields.jobStatus) {
         changes.push(`Job Status: ${currentOrder.jobStatus} -> ${updatedFields.jobStatus}`);
@@ -122,7 +134,7 @@ export default function OrderGrid({ refreshTrigger, onRefresh }) {
         const timestamp = new Date().toISOString();
         const newAuditLog = {
           timestamp,
-          action: 'Quick Assigned',
+          action: isSelfInstall ? 'Marked Customer Self-Installation' : 'Quick Assigned',
           user: role,
           comments: changes.join(', ')
         };
@@ -138,7 +150,17 @@ export default function OrderGrid({ refreshTrigger, onRefresh }) {
       if (!old) return old;
       return {
         ...old,
-        items: old.items.map(o => o.order_id === orderId || o.id === orderId ? { ...o, assigned_carpenter_name: carpenterName, assigned_carpenter: assignedCarpenterId, assignment_hold: !carpenterName, assembly_status: nextStatus, status: nextStatus } : o)
+        items: old.items.map(o => o.order_id === orderId || o.id === orderId ? {
+          ...o,
+          assigned_carpenter_name: nextCarpenter || '',
+          assigned_carpenter: assignedCarpenterId,
+          assignment_hold: !isSelfInstall && !nextCarpenter,
+          self_install: isSelfInstall,
+          selfInstall: isSelfInstall,
+          payout_recipient: isSelfInstall ? 'Customer' : 'Technician',
+          assembly_status: nextStatus,
+          status: nextStatus
+        } : o)
       };
     });
     
@@ -952,18 +974,20 @@ export default function OrderGrid({ refreshTrigger, onRefresh }) {
                   {visibleColumns.carpenter && (
                     <td className="carpenter-cell" onClick={(e) => e.stopPropagation()}>
                       {!hasPermission(role, ['Super Admin', 'Dispatcher']) ? (
-                        order.assignedCarpenter ? (
+                        order.selfInstall ? (
+                          <span className="carpenter-assigned">Customer Self-Installation</span>
+                        ) : order.assignedCarpenter ? (
                           <span className="carpenter-assigned">{order.assignedCarpenter}</span>
                         ) : (
                           <span className="carpenter-unassigned">None</span>
                         )
                       ) : (
                         <select
-                          value={order.assignedCarpenter || ''}
+                          value={order.selfInstall ? '__SELF_INSTALL__' : (order.assignedCarpenter || '')}
                           onChange={(e) => handleQuickAssign(order.orderId, e.target.value)}
                           style={{
                             background: 'var(--bg-input, #1a2333)',
-                            color: order.assignedCarpenter ? 'var(--text-main, #f3f4f6)' : 'var(--text-muted, #9ca3af)',
+                            color: (order.selfInstall || order.assignedCarpenter) ? 'var(--text-main, #f3f4f6)' : 'var(--text-muted, #9ca3af)',
                             border: '1px solid var(--border-color, #232e42)',
                             borderRadius: '6px',
                             padding: '4px 8px',
@@ -975,6 +999,7 @@ export default function OrderGrid({ refreshTrigger, onRefresh }) {
                           }}
                         >
                           <option value="">None (Unassigned)</option>
+                          <option value="__SELF_INSTALL__">Customer Self-Installation</option>
                           {carpenters
                             .map(c => ({
                               ...c,

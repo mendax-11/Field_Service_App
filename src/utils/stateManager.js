@@ -285,6 +285,14 @@ export function normalizeOrder(o) {
     deliveryStatus,
     deliveryDate,
     promiseDate,
+    selfInstall: Boolean(o.selfInstall ?? o.self_install ?? false),
+    self_install: Boolean(o.selfInstall ?? o.self_install ?? false),
+    payoutRecipient: o.payoutRecipient || o.payout_recipient || ((o.selfInstall ?? o.self_install) ? 'Customer' : 'Technician'),
+    payout_recipient: o.payoutRecipient || o.payout_recipient || ((o.selfInstall ?? o.self_install) ? 'Customer' : 'Technician'),
+    customerUpiId: o.customerUpiId || o.customer_upi_id || '',
+    customer_upi_id: o.customerUpiId || o.customer_upi_id || '',
+    payoutReference: o.payoutReference || o.payout_reference || '',
+    payout_reference: o.payoutReference || o.payout_reference || '',
 
     // New requested fields mapping
     assembly_amount: payout,
@@ -1662,7 +1670,15 @@ export function mapRecordToOrder(r) {
     version: Number(r.version || 0),
     lat: r.lat !== undefined && r.lat !== null ? Number(r.lat) : null,
     lng: r.lng !== undefined && r.lng !== null ? Number(r.lng) : null,
-    slotWindow: r.slot_window || ''
+    slotWindow: r.slot_window || '',
+    selfInstall: Boolean(r.self_install ?? r.selfInstall ?? false),
+    self_install: Boolean(r.self_install ?? r.selfInstall ?? false),
+    payoutRecipient: r.payout_recipient || r.payoutRecipient || ((r.self_install ?? r.selfInstall) ? 'Customer' : 'Technician'),
+    payout_recipient: r.payout_recipient || r.payoutRecipient || ((r.self_install ?? r.selfInstall) ? 'Customer' : 'Technician'),
+    customerUpiId: r.customer_upi_id || r.customerUpiId || '',
+    customer_upi_id: r.customer_upi_id || r.customerUpiId || '',
+    payoutReference: r.payout_reference || r.payoutReference || '',
+    payout_reference: r.payout_reference || r.payoutReference || ''
   });
 }
 
