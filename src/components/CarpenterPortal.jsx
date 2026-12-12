@@ -156,6 +156,8 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
   const [enteredOtp, setEnteredOtp] = useState('');
   const [otpError, setOtpError] = useState('');
   const [resendCooldown, setResendCooldown] = useState(0);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
 
   useEffect(() => {
     if (resendCooldown <= 0) return;
@@ -249,7 +251,8 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
 
 
   const handleStartTransit = async (jobId) => {
-    const currentJob = findJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
+    const resolvedLookupId = (typeof jobId === 'string' || typeof jobId === 'number') ? jobId : selectedJobId;
+    const currentJob = findJobById(resolvedLookupId) || job || (directJob && matchesJobId(directJob, resolvedLookupId) ? directJob : null);
     if (!currentJob) return;
 
     const targetId = currentJob.orderId || currentJob.id || jobId;
@@ -688,60 +691,74 @@ export default function CarpenterPortal({ carpenterName = 'John Carpenter', dire
 
   // Trigger Send OTP
   const handleSendOtp = async (jobId) => {
+    if (sendingOtp) return;
     const currentJob = stateManager.getJobById(jobId) || findJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) return;
-    const otpResult = await sendOrderOtp(jobId);
-    const updatedJob = otpResult?.order || stateManager.getJobById(jobId) || { ...currentJob, otpSent: true };
-    if (directJobId && matchesJobId(updatedJob, directJobId)) {
-      setDirectJob(normalizeOrder(updatedJob));
+    setSendingOtp(true);
+    setOtpError('');
+    setEnteredOtp('');
+    try {
+      const otpResult = await sendOrderOtp(jobId);
+      const updatedJob = otpResult?.order || stateManager.getJobById(jobId) || { ...currentJob, otpSent: true };
+      if (directJobId && matchesJobId(updatedJob, directJobId)) {
+        setDirectJob(normalizeOrder(updatedJob));
+      }
+      setLocalUpdateCounter(c => c + 1);
+      refetchJobs();
+      setResendCooldown(60);
+      const rawPhone = updatedJob.customerPhone || updatedJob.customer_phone || updatedJob.customer_number || '';
+
+      showCustomerMessageNotification({
+        title: 'Secure OTP requested',
+        customerName: updatedJob.customerName,
+        message: 'The verification OTP was sent directly to the customer. Ask the customer to read the code aloud and enter it below.',
+        rawPhone,
+        allowManualSend: false
+      });
+
+      // Send real-time webhook to n8n for production WhatsApp/SMS OTP dispatch
+      triggerN8nWebhook('otp_requested', {
+        orderId: updatedJob.orderId || updatedJob.id,
+        customerName: updatedJob.customerName,
+        customerPhone: rawPhone,
+        otp: updatedJob.otp
+      }).then((webhookResult) => {
+        const deliveryStatus = webhookResult?.sent
+          ? 'Automatic webhook sent.'
+          : (webhookResult?.queued ? 'Webhook failed and was queued for admin retry.' : 'Webhook is not configured. Ask dispatcher/admin to send the OTP.');
+        console.info(`[OTP] ${updatedJob.orderId || updatedJob.id}: ${deliveryStatus}`);
+        setSmsNotification(prev => prev ? { ...prev, deliveryStatus } : prev);
+      });
+    } finally {
+      setSendingOtp(false);
     }
-    setLocalUpdateCounter(c => c + 1);
-    refetchJobs();
-    setResendCooldown(60);
-    const rawPhone = updatedJob.customerPhone || updatedJob.customer_phone || updatedJob.customer_number || '';
-
-    showCustomerMessageNotification({
-      title: 'Secure OTP requested',
-      customerName: updatedJob.customerName,
-      message: 'The verification OTP was sent directly to the customer. Ask the customer to read the code aloud and enter it below.',
-      rawPhone,
-      allowManualSend: false
-    });
-
-    // Send real-time webhook to n8n for production WhatsApp/SMS OTP dispatch
-    triggerN8nWebhook('otp_requested', {
-      orderId: updatedJob.orderId || updatedJob.id,
-      customerName: updatedJob.customerName,
-      customerPhone: rawPhone,
-      otp: updatedJob.otp
-    }).then((webhookResult) => {
-      const deliveryStatus = webhookResult?.sent
-        ? 'Automatic webhook sent.'
-        : (webhookResult?.queued ? 'Webhook failed and was queued for admin retry.' : 'Webhook is not configured. Ask dispatcher/admin to send the OTP.');
-      console.info(`[OTP] ${updatedJob.orderId || updatedJob.id}: ${deliveryStatus}`);
-      setSmsNotification(prev => prev ? { ...prev, deliveryStatus } : prev);
-    });
   };
 
   // Verify OTP
   const handleVerifyOtp = async (jobId) => {
+    if (verifyingOtp) return;
     const currentJob = stateManager.getJobById(jobId) || (directJob && matchesJobId(directJob, jobId) ? directJob : null);
     if (!currentJob) {
       setOtpError('This job could not be loaded. Please reload the job and try again.');
       return;
     }
-    const result = await verifyOrderOtp(jobId, enteredOtp);
-    if (result.verified) {
-      const updatedJob = result.order || { ...currentJob, otpVerified: true };
-      if (directJobId && matchesJobId(updatedJob, directJobId)) {
-        setDirectJob(normalizeOrder(updatedJob));
+    setVerifyingOtp(true);
+    try {
+      const result = await verifyOrderOtp(jobId, enteredOtp);
+      if (result.verified) {
+        const updatedJob = result.order || { ...currentJob, otpVerified: true };
+        if (directJobId && matchesJobId(updatedJob, directJobId)) {
+          setDirectJob(normalizeOrder(updatedJob));
+        }
+        setOtpError('');
+        setSmsNotification(null); // Clear notification once verified
+        setLocalUpdateCounter(c => c + 1);
+        refetchJobs();
+      } else {
+        setOtpError(result.error || "Incorrect verification code. Please check details.");
       }
-      setOtpError('');
-      setSmsNotification(null); // Clear notification once verified
-      setLocalUpdateCounter(c => c + 1);
-      refetchJobs();
-    } else {
-      setOtpError(result.error || "Incorrect verification code. Please check details.");
+    } finally {
+      setVerifyingOtp(false);
     }
   };
 
@@ -1469,6 +1486,8 @@ Your review helps us serve you better. Thank you!`;
               handleVerifyOtp={handleVerifyOtp}
               otpError={otpError}
               resendCooldown={resendCooldown}
+              sendingOtp={sendingOtp}
+              verifyingOtp={verifyingOtp}
               handleSendPreClosureFeedback={handleSendPreClosureFeedback}
               handleSignatureSave={handleSignatureSave}
               handleSendFeedbackWhatsApp={handleSendFeedbackWhatsApp}

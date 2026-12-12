@@ -22,7 +22,7 @@ export default function CarpenterJobDetail({
   setChargeAmount, chargeNotes, setChargeNotes, chargeReceipt, 
   setChargeReceipt, handleMockReceiptPhoto, handleExtraChargeSubmit, 
   isReadyToComplete, handleSendOtp, enteredOtp, handleVerifyOtp, 
-  otpError, resendCooldown, handleSendPreClosureFeedback, handleSignatureSave, 
+  otpError, resendCooldown, sendingOtp = false, verifyingOtp = false, handleSendPreClosureFeedback, handleSignatureSave, 
   handleSendFeedbackWhatsApp, newCommentText, setNewCommentText, 
   handleSendComment, commentsEndRef,
   collectionMode = 'UPI', setCollectionMode, upiTransactionRef = '', setUpiTransactionRef,
@@ -903,9 +903,10 @@ export default function CarpenterJobDetail({
                 <button
                   type="button"
                   className="btn btn-primary"
+                  disabled={sendingOtp}
                   onClick={() => handleSendOtp(job.id)}
                 >
-                  Send Verification OTP to Customer
+                  {sendingOtp ? 'Sending OTP...' : 'Send Verification OTP to Customer'}
                 </button>
               ) : !job.otpVerified ? (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -915,6 +916,8 @@ export default function CarpenterJobDetail({
                   <div className="otp-input-row">
                     <input
                       type="text"
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
                       maxLength={4}
                       value={enteredOtp}
                       onChange={(e) => setEnteredOtp(e.target.value.replace(/\D/g, ''))}
@@ -924,19 +927,20 @@ export default function CarpenterJobDetail({
                     <button
                       type="button"
                       className="btn btn-primary btn-massive"
+                      disabled={verifyingOtp}
                       onClick={() => handleVerifyOtp(job.id)}
                     >
-                      {t('confirm_customer_code')}
+                      {verifyingOtp ? 'Verifying...' : t('confirm_customer_code')}
                     </button>
                   </div>
                   {otpError && <span className="otp-error-msg">{otpError}</span>}
                   <button
                     type="button"
                     className="btn btn-secondary"
-                    disabled={resendCooldown > 0}
+                    disabled={resendCooldown > 0 || sendingOtp}
                     onClick={() => handleSendOtp(job.id)}
                   >
-                    {resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
+                    {sendingOtp ? 'Sending...' : resendCooldown > 0 ? `Resend OTP in ${resendCooldown}s` : 'Resend OTP'}
                   </button>
                   <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)' }}>
                     The OTP is private to the customer. Ask the customer to read it aloud.

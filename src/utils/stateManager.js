@@ -3057,15 +3057,24 @@ export async function verifyOrderOtp(orderId, code) {
         return { verified: true, source: 'server', order: updated };
       }
     } catch (err) {
-      if (err?.status === 400) {
+      if (err?.status === 400 || err?.status === 429) {
         return { verified: false, error: err?.response?.error || 'Incorrect verification code. Please check details.' };
       }
-      // Fall back to local check if hook endpoint is not deployed
+      if (err?.status === 404) {
+        const localFallback = stateManager.getJobById(orderId);
+        if (!localFallback?.otp) {
+          return { verified: false, error: 'OTP verification endpoint (/api/timberflow/otp/verify) is not active on the server. Ensure pb_hooks/timberflow_api.pb.js is deployed.' };
+        }
+      }
+      // Fall back to local check if hook endpoint is not deployed and local OTP exists
     }
   }
 
   const currentJob = stateManager.getJobById(orderId);
-  if (currentJob && provided === String(currentJob.otp || '').trim()) {
+  if (!currentJob?.otp) {
+    return { verified: false, error: 'No OTP found for this order. Tap Send OTP while online and ask the customer for the newly sent code.' };
+  }
+  if (provided === String(currentJob.otp).trim()) {
     const updated = updateOrder(orderId, { otpVerified: true });
     return { verified: true, source: 'local', order: updated };
   }
