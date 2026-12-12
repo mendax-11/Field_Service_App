@@ -263,6 +263,11 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
 
   // Schedule timeline states
   const [openSchedules, setOpenSchedules] = useState([]);
+  const [coverageLookup, setCoverageLookup] = useState('');
+  const cleanCoverageLookup = coverageLookup.trim().toLowerCase();
+  const displayedCarpenters = cleanCoverageLookup
+    ? carpenters.filter(c => (c.pincodes || []).some(pin => String(pin).toLowerCase().includes(cleanCoverageLookup)))
+    : carpenters;
 
   // Add/Edit modal
   const [showAddEditModal, setShowAddEditModal] = useState(false);
@@ -604,15 +609,80 @@ export default function TechniciansDashboard({ refreshTrigger, onRefresh }) {
         </div>
       )}
 
+      {/* ── Pincode Coverage Lookup (Customer Query Check) ─── */}
+      <div className="card-style" style={{ padding: '14px 16px', marginBottom: '16px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ position: 'relative', flex: '1 1 260px', display: 'flex', alignItems: 'center' }}>
+            <Search size={15} style={{ position: 'absolute', left: '12px', color: 'var(--admin-text-secondary)', pointerEvents: 'none' }} />
+            <input
+              type="text"
+              value={coverageLookup}
+              onChange={(e) => setCoverageLookup(e.target.value)}
+              placeholder="Check technician availability by pincode (e.g. 560034)..."
+              aria-label="Search technician availability by pincode"
+              style={{
+                width: '100%',
+                padding: '9px 34px 9px 36px',
+                borderRadius: '8px',
+                border: '1px solid var(--border-color, #232e42)',
+                background: 'var(--bg-input, #1a2333)',
+                color: 'var(--text-main, #f3f4f6)',
+                fontSize: '0.84rem',
+              }}
+            />
+            {coverageLookup && (
+              <button
+                type="button"
+                onClick={() => setCoverageLookup('')}
+                aria-label="Clear pincode search"
+                style={{
+                  position: 'absolute',
+                  right: '8px',
+                  background: 'transparent',
+                  border: 'none',
+                  color: 'var(--admin-text-secondary)',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                }}
+              >
+                <X size={15} />
+              </button>
+            )}
+          </div>
+          {cleanCoverageLookup && (
+            <span
+              style={{
+                padding: '6px 12px',
+                borderRadius: '999px',
+                fontSize: '0.78rem',
+                fontWeight: 700,
+                background: displayedCarpenters.length > 0 ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.14)',
+                color: displayedCarpenters.length > 0 ? '#10b981' : '#f59e0b',
+                border: `1px solid ${displayedCarpenters.length > 0 ? 'rgba(16, 185, 129, 0.35)' : 'rgba(245, 158, 11, 0.35)'}`,
+              }}
+            >
+              {displayedCarpenters.length > 0
+                ? `${displayedCarpenters.length} technician(s) cover "${coverageLookup.trim()}"`
+                : `No technician covers "${coverageLookup.trim()}" — Customer Self-Installation`}
+            </span>
+          )}
+        </div>
+      </div>
+
       {/* ── Technician Cards Grid ─── */}
       <div className="technicians-grid">
-        {carpenters.length === 0 && (
+        {displayedCarpenters.length === 0 && (
           <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '40px', color: 'var(--admin-text-secondary)' }}>
             <UserCheck size={40} style={{ opacity: 0.3, marginBottom: '12px' }} />
-            <p>No technicians yet. Import a CSV or add one manually.</p>
+            <p>
+              {cleanCoverageLookup
+                ? `No technician covers pincode "${coverageLookup.trim()}". You can mark such orders as Customer Self-Installation.`
+                : 'No technicians yet. Import a CSV or add one manually.'}
+            </p>
           </div>
         )}
-        {carpenters.map(carp => {
+        {displayedCarpenters.map(carp => {
           const workload = getActiveWorkload(carp.name);
           return (
             <div key={carp.id} className="technician-card card-style">

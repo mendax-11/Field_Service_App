@@ -578,6 +578,44 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
     showToast('Marked as Customer Self-Installation Completed. Ready for customer reimbursement!', 'success');
   };
 
+  const handleCancelOrder = () => {
+    const reason = window.prompt('Optional: Enter cancellation / refund reason (e.g. Customer cancelled / Refunded):', 'Customer cancelled / refunded');
+    if (reason === null) return; // User clicked Cancel on prompt
+    const timestamp = new Date().toISOString();
+    const existingLogs = order.auditLogs || [];
+    const updatedFields = {
+      assignedCarpenter: null,
+      assigned_carpenter: null,
+      assigned_carpenter_name: '',
+      selfInstall: false,
+      self_install: false,
+      assignmentHold: false,
+      assignment_hold: false,
+      jobStatus: 'Cancelled',
+      status: 'Cancelled',
+      assembly_status: 'Cancelled',
+      deliveryStatus: 'Cancelled',
+      delivery_status: 'Cancelled',
+      auditLogs: [
+        ...existingLogs,
+        {
+          timestamp,
+          action: 'Order Cancelled / Refunded',
+          user: userRole,
+          comments: reason.trim() || 'Order marked Cancelled / Refunded by Admin.',
+        },
+      ],
+    };
+
+    setSelfInstall(false);
+    setAssignedCarpenter('');
+    setJobStatus('Cancelled');
+    setDeliveryStatus('Cancelled');
+    updateOrder(order.orderId, updatedFields);
+    onUpdate();
+    showToast('Order marked as Cancelled / Refunded and unassigned.', 'info');
+  };
+
   // Resolve Extra Charge claim (Approve or Reject)
   const handleResolveExtraCharge = (chargeId, resolution) => {
     const sourceOrder = normalizeOrder(displayOrder || order);
@@ -1141,6 +1179,7 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                         <option value="Replacement Hold">Replacement Hold</option>
                         <option value="On Hold - Parts Requested">On Hold - Parts Requested</option>
                         <option value="Completed">Completed</option>
+                        <option value="Cancelled">Cancelled</option>
                       </select>
                     </div>
 
@@ -1392,7 +1431,17 @@ export default function OrderDetailsModal({ order, onClose, onUpdate, readOnly =
                     >
                       Save Assignment & Status
                     </button>
-                    {(order.jobStatus === 'Completed' || order.deliveryStatus === 'Cancelled' || order.status === 'Completed' || order.deliveryStatus === 'Cancelled') && (
+                    {jobStatus !== 'Cancelled' && (
+                      <button
+                        type="button"
+                        className="save-fields-btn"
+                        style={{ backgroundColor: '#ef4444', marginTop: '8px', cursor: 'pointer' }}
+                        onClick={handleCancelOrder}
+                      >
+                        Cancel / Refund Order
+                      </button>
+                    )}
+                    {(order.jobStatus === 'Completed' || order.jobStatus === 'Cancelled' || order.deliveryStatus === 'Cancelled' || order.status === 'Completed' || order.status === 'Cancelled') && (
                       <button 
                         type="button" 
                         className="save-fields-btn" 
